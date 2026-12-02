@@ -84,6 +84,103 @@ test('every current motif has its own guide explanation', () => {
   }
 });
 
+test('guide photo references link to existing photos without interpreting description HTML', () => {
+  const document = {
+    createElement(tagName) {
+      return {
+        tagName, children: [], attributes: {}, textContent: '',
+        append(...nodes) { this.children.push(...nodes); },
+        setAttribute(name, value) { this.attributes[name] = value; },
+      };
+    },
+    createTextNode(textContent) { return { textContent }; },
+  };
+  const { GUIDES, photoDescription } = load('theme-guide.js', ['GUIDES', 'photoDescription'], { document });
+  const text = 'See photo-62, Photo-42 and photo-7. <b>Original supporting artwork</b>';
+  const paragraph = photoDescription(text, 'theme-guide-intro');
+  const links = paragraph.children.filter(node => node.tagName === 'a');
+  assert.equal(paragraph.className, 'theme-guide-intro');
+  assert.equal(paragraph.children.map(node => node.textContent).join(''), text);
+  assert.deepEqual(links.map(link => link.href), [
+    'photos/photo-62.jpg', 'photos/photo-42.jpg', 'photos/photo-07.jpg',
+  ]);
+  for (const link of links) {
+    assert.equal(link.target, '_blank');
+    assert.equal(link.rel, 'noopener noreferrer');
+    assert.match(link.attributes['aria-label'], /opens in a new tab/);
+  }
+  const supporting = photoDescription('An original supporting shop motif, not a photographed display.');
+  assert.equal(supporting.children.filter(node => node.tagName === 'a').length, 0);
+
+  const manifest = new Set(JSON.parse(fs.readFileSync(path.join(tilesDir, 'photos', 'manifest.json'), 'utf8')));
+  for (const guide of Object.values(GUIDES)) {
+    const descriptions = [guide.intro, guide.background, ...Object.values(guide.elements).map(entry => entry[1])];
+    for (const description of descriptions) {
+      assert.doesNotMatch(description, /\bphotos?\s+\d/i, 'Use an explicit photo-N reference for each linked photo');
+      for (const link of photoDescription(description).children.filter(node => node.tagName === 'a')) {
+        const filename = link.href.slice('photos/'.length);
+        assert.ok(manifest.has(filename), `Unlisted guide photo: ${filename}`);
+        assert.ok(fs.existsSync(path.join(tilesDir, 'photos', filename)), `Missing guide photo: ${filename}`);
+      }
+    }
+  }
+});
+
+test('guide photo popup opens, closes, recovers from missing images, and preserves modified clicks', () => {
+  const document = {
+    createElement(tagName) {
+      return {
+        tagName, children: [], events: {}, attributes: {}, textContent: '', open: false,
+        append(...nodes) { this.children.push(...nodes); },
+        setAttribute(name, value) { this.attributes[name] = value; },
+        addEventListener(name, callback) { this.events[name] = callback; },
+        showModal() { this.open = true; },
+        close() { this.open = false; },
+      };
+    },
+    createTextNode(textContent) { return { textContent }; },
+  };
+  const { createPhotoViewer, photoDescription } = load('theme-guide.js', ['createPhotoViewer', 'photoDescription'], { document });
+  const viewer = createPhotoViewer();
+  const paragraph = photoDescription('See photo-62.', undefined, viewer.open);
+  const link = paragraph.children.find(node => node.tagName === 'a');
+  let prevented = false;
+  const event = { button: 0, preventDefault() { prevented = true; } };
+  link.events.click(event);
+  assert.ok(prevented);
+  assert.equal(link.attributes['aria-haspopup'], 'dialog');
+  assert.equal(link.attributes['aria-label'], 'View photo 62');
+  const [close, title, image, status] = viewer.dialog.children;
+  assert.equal(viewer.dialog.open, true);
+  assert.equal(title.textContent, 'Photo 62');
+  assert.equal(image.src, 'photos/photo-62.jpg');
+  assert.equal(close.attributes['aria-label'], 'Close photo');
+  assert.equal(image.hidden, true);
+  assert.equal(status.textContent, 'Loading photo...');
+  image.events.load();
+  assert.equal(image.hidden, false);
+  assert.equal(status.hidden, true);
+  image.events.error();
+  assert.equal(image.hidden, true);
+  assert.equal(status.hidden, false);
+  assert.match(status.textContent, /could not be loaded/);
+  close.events.click();
+  assert.equal(viewer.dialog.open, false);
+  viewer.open('photos/photo-42.jpg', 'Photo-42');
+  assert.equal(title.textContent, 'Photo 42');
+  assert.equal(image.src, 'photos/photo-42.jpg');
+  assert.equal(image.hidden, true);
+  assert.equal(status.textContent, 'Loading photo...');
+  image.events.load();
+  assert.equal(image.hidden, false);
+  assert.equal(status.hidden, true);
+  close.events.click();
+  prevented = false;
+  link.events.click({ ...event, ctrlKey: true });
+  assert.equal(prevented, false);
+  assert.equal(viewer.dialog.open, false);
+});
+
 test('named center keepsakes are opt-in and retain the original monogram', () => {
   const theme = engine.ARCHIVED_THEMES.find(item => item.showCoupleNames);
   assert.ok(theme);

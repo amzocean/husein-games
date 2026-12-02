@@ -6,7 +6,7 @@ const GUIDES = {
     background: 'Pastel sky blue, butter yellow, and lilac tiles sit behind clearly separated rose, forest, denim-blue, and ochre match colors. Runway dashes, curved cabin seams, wing-panel marks, baggage-belt joints, and climbing altitude trails are quiet supporting travel textures, not additional matches or literal details claimed in every photo.',
     elements: {
       'windowseat-window-view': ['The view beside us', 'A deep oval airplane window and an angled wing recall the cabin setting in photo-43. The open center lets the tile tint become the sky, rather than adding a miniature destination skyline.'],
-      'windowseat-seat-pair': ['Two seats, H and F', 'Two upright seats share an armrest-sized gap, with small H/F stitch marks. The paired-seat arrangement comes from photos 43 and 70; the lettering is an original keepsake detail, not airline upholstery.'],
+      'windowseat-seat-pair': ['Two seats, H and F', 'Two upright seats share an armrest-sized gap, with small H/F stitch marks. The paired-seat arrangement comes from photo-43 and photo-70; the lettering is an original keepsake detail, not airline upholstery.'],
       'windowseat-travel-pillow': ['The neck-pillow chapter', 'The broad U-shaped pillow comes from photo-70. Its open mouth and rounded padded arms make a different silhouette from the upright window and angular luggage.'],
       'windowseat-rolling-case': ['Packed for the journey', 'A tilted wheeled case supports the airport setting in photo-69. It is an original travel symbol, not a reconstruction of a particular bag you owned.'],
       'windowseat-fuselage-window': ['A window around the board', 'A tall rounded fuselage opening, short inset seals, and a low sill turn the cabin window into an airy outside frame.'],
@@ -36,17 +36,17 @@ const GUIDES = {
     },
   },
   'No Plans, Just Us': {
-    intro: 'The pool, neighbouring loungers, straw parasols, and palm-lined paths in photos 52, 53, and 55 become a keepsake of your relaxed holiday moments. The title sets a mood; it does not claim what was or was not on your itinerary.',
+    intro: 'The pool, neighbouring loungers, straw parasols, and palm-lined paths in photo-52, photo-53, and photo-55 become a keepsake of your relaxed holiday moments. The title sets a mood; it does not claim what was or was not on your itinerary.',
     background: 'Pastel seafoam, peach, and butter-yellow tiles soften the holiday board, with clearly separated rose, forest, denim-blue, and ochre match colors. Broken light refractions, reed-shade lines, diagonal deck joints, receding path seams, and lounger webbing give the holiday its own material vocabulary rather than reusing the archived Nile waves.',
     elements: {
       'slowholiday-lounger-pair': ['The seats beside each other', 'Photo-53 inspires two sloping loungers with broad woven backs and separate feet. The paired diagonal silhouettes keep the scene personal without drawing miniature portraits.'],
-      'slowholiday-straw-parasol': ['Under the straw shade', 'The straw parasols in photos 52 and 53 become a broad peaked canopy, uneven fringe, and a single long stand. It is deliberately different from a rain umbrella or fairground canopy.'],
+      'slowholiday-straw-parasol': ['Under the straw shade', 'The straw parasols in photo-52 and photo-53 become a broad peaked canopy, uneven fringe, and a single long stand. It is deliberately different from a rain umbrella or fairground canopy.'],
       'slowholiday-curved-pool': ['A little turquoise pause', 'A curved pool opening with a pale water interior recalls photo-52. A broad coping edge and two short refraction lines keep it recognizable without adding a boat or a swimming activity not shown.'],
       'slowholiday-palm-walk': ['The path through the palms', 'The landscaped path in photo-55 inspires two palm trunks and a receding walkway between them. It is a simplified setting, not a map or an identification of the resort.'],
       'slowholiday-woven-parasol': ['Reeds overhead', 'A shallow pitched reed canopy with short fringe opens onto widely spaced supports. The frame borrows material and structure from the photographed parasols.'],
       'slowholiday-pool-coping': ['Along the pool edge', 'An asymmetric curving coping line changes direction at the left side, with a few outside tile joints. It avoids turning the pool frame into a generic rounded rectangle.'],
       'slowholiday-lounger-arms': ['Settle into the chair', 'Two tilted, padded arm supports and low feet leave the top open, borrowing the reclining-chair structure from photo-53.'],
-      'slowholiday-sunglasses': ['Out in the sunshine', 'The sunglasses visible in photos 52 and 55 become two broad lenses and short arms, without copying a brand or adding tiny lens reflections.'],
+      'slowholiday-sunglasses': ['Out in the sunshine', 'The sunglasses visible in photo-52 and photo-55 become two broad lenses and short arms, without copying a brand or adding tiny lens reflections.'],
       'slowholiday-rolled-towel': ['A poolside supporting detail', 'A rolled towel is an original supporting poolside motif, not an object asserted to be visible in the reference photos. A spiral end separates it from a blanket or cushion.'],
       'slowholiday-pool-ladder': ['Down by the water', 'Two bent rails and two rungs suggest a pool ladder. This is supporting pool vocabulary, not a claim that you swam or used a particular ladder.'],
       'slowholiday-parasol-fringe': ['A little straw fringe', 'Uneven hanging reed ends extend the parasol reference into the corners without repeating a whole palm or umbrella.'],
@@ -70,10 +70,10 @@ const GUIDES = {
     },
   },
   'Shall We Take a Little Detour?': {
-    intro: 'The smaller corners of your UK photos: canalside lock gates in photos 82-84, the covered market arcade in photo-92, and the flower-filled storefront in photo-94, with photo-85 providing the broader shop-stop connection. This is not a new claim about purchases, a walking route, or a particular favourite shop.',
+    intro: 'The smaller corners of your UK photos: canalside lock gates in photo-82, photo-83, and photo-84, the covered market arcade in photo-92, and the flower-filled storefront in photo-94, with photo-85 providing the broader shop-stop connection. This is not a new claim about purchases, a walking route, or a particular favourite shop.',
     background: 'Pastel peach, sage, and vanilla soften the market-street setting, with clearly separated rose, forest, denim-blue, and ochre match colors. Cobble fans, receding roof ribs, lock timber, herringbone paving, and shutter slats are supporting textures, not a reconstruction of the exact surfaces in every photo.',
     elements: {
-      'littledetour-lock-gates': ['By the canal lock', 'Photos 82-84 show dark lock gates beside the water. Two angled timber leaves, long balance beams, and a low water mark turn that specific setting into a recognizable original silhouette.'],
+      'littledetour-lock-gates': ['By the canal lock', 'Photo-82, photo-83, and photo-84 show dark lock gates beside the water. Two angled timber leaves, long balance beams, and a low water mark turn that specific setting into a recognizable original silhouette.'],
       'littledetour-market-roof': ['Under the covered arcade', 'The repeated glazed arches in photo-92 become two receding roof ribs, open side supports, and a few crossbars. This is a market-roof reference, not another landmark tower.'],
       'littledetour-flower-display': ['The flower-filled storefront', 'The outside flower display in photo-94 inspires three planted containers on a stepped shop stand. The whole display is the matchable shape; the individual flowers are not separate matches.'],
       'littledetour-hanging-sign': ['A little H/F shop sign', 'An original hanging sign on a curved bracket adds a quiet H/F detail to the shop-stop theme. It does not reproduce a real shop name, logo, or claim about something you bought.'],
@@ -356,19 +356,86 @@ function textElement(tag, text, className) {
   return element;
 }
 
+function photoDescription(text, className, onPhotoClick) {
+  const paragraph = textElement('p', '', className);
+  let offset = 0;
+  for (const match of text.matchAll(/\bphoto-(\d+)\b/gi)) {
+    paragraph.append(document.createTextNode(text.slice(offset, match.index)));
+    const link = textElement('a', match[0], 'theme-guide-photo');
+    link.href = `photos/photo-${match[1].padStart(2, '0')}.jpg`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', onPhotoClick
+      ? `View photo ${match[1]}`
+      : `View photo ${match[1]} (opens in a new tab)`);
+    if (onPhotoClick) {
+      link.setAttribute('aria-haspopup', 'dialog');
+      link.addEventListener('click', event => {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        onPhotoClick(link.href, match[0]);
+      });
+    }
+    paragraph.append(link);
+    offset = match.index + match[0].length;
+  }
+  paragraph.append(document.createTextNode(text.slice(offset)));
+  return paragraph;
+}
+
+function createPhotoViewer() {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'theme-photo-dialog';
+  dialog.setAttribute('aria-labelledby', 'theme-photo-title');
+  const close = textElement('button', 'X', 'theme-photo-close');
+  close.type = 'button';
+  close.autofocus = true;
+  close.setAttribute('aria-label', 'Close photo');
+  close.addEventListener('click', () => dialog.close());
+  const title = textElement('h3', '');
+  title.id = 'theme-photo-title';
+  const image = document.createElement('img');
+  image.decoding = 'async';
+  const status = textElement('p', '');
+  status.hidden = true;
+  status.setAttribute('role', 'status');
+  image.addEventListener('load', () => {
+    image.hidden = false;
+    status.hidden = true;
+  });
+  image.addEventListener('error', () => {
+    image.hidden = true;
+    status.textContent = 'This photo could not be loaded. Please try again.';
+    status.hidden = false;
+  });
+  dialog.append(close, title, image, status);
+  return {
+    dialog,
+    open(url, label) {
+      title.textContent = label.replace(/^photo-/i, 'Photo ');
+      image.alt = `Referenced ${title.textContent.toLowerCase()}`;
+      image.hidden = true;
+      status.textContent = 'Loading photo...';
+      status.hidden = false;
+      image.src = url;
+      if (!dialog.open) dialog.showModal();
+    },
+  };
+}
+
 function motifName(identifier) {
   return identifier.replace(/^[^-]+-/, '').replace(/-/g, ' ')
     .replace(/^./, letter => letter.toUpperCase());
 }
 
-function guideItem(preview, name, description) {
+function guideItem(preview, name, description, onPhotoClick) {
   const item = document.createElement('li');
   item.className = 'theme-guide-item';
   preview.setAttribute('aria-hidden', 'true');
   preview.setAttribute('focusable', 'false');
   preview.classList.add('theme-guide-preview');
   const copy = document.createElement('div');
-  copy.append(textElement('h4', name), textElement('p', description));
+  copy.append(textElement('h4', name), photoDescription(description, undefined, onPhotoClick));
   item.append(preview, copy);
   return item;
 }
@@ -376,12 +443,13 @@ function guideItem(preview, name, description) {
 function renderThemeGuide(board, container) {
   const theme = board.theme;
   const guide = GUIDES[theme.name];
+  const viewer = createPhotoViewer();
   const content = document.createDocumentFragment();
   content.append(textElement('p', 'Behind the tiles', 'theme-guide-eyebrow'));
   const title = textElement('h2', `${theme.emoji} ${theme.name}`);
   title.id = 'theme-guide-title';
   content.append(title);
-  content.append(textElement('p', guide?.intro || 'Explore the artwork in this theme. Every preview below uses the same SVG drawing as the game.', 'theme-guide-intro'));
+  content.append(photoDescription(guide?.intro || 'Explore the artwork in this theme. Every preview below uses the same SVG drawing as the game.', 'theme-guide-intro', viewer.open));
   content.append(textElement('p', 'Match the same design in the same color. The background and the center H/F heart are decoration, not matches.', 'theme-guide-rule'));
 
   const attributes = [...new Map(board.tiles.flatMap(tile => [...tile.attributes])).values()];
@@ -416,7 +484,7 @@ function renderThemeGuide(board, container) {
         motifName(identifier),
         `A ${motifName(identifier).toLowerCase()} motif from ${theme.name}, shown in one of its match colors.`,
       ];
-      list.append(guideItem(preview, name, description));
+      list.append(guideItem(preview, name, description, viewer.open));
     }
     section.append(list);
     content.append(section);
@@ -427,19 +495,20 @@ function renderThemeGuide(board, container) {
   canvas.append(textElement('h3', 'The finishing touches'));
   const finishing = document.createElement('ul');
   const background = createTileSVG({ index: -1, bgColor: theme.palette.bg[0], attributes: new Map() }, theme);
-  finishing.append(guideItem(background, 'The background', guide?.background || 'A quiet decorative canvas behind the matchable elements. Background colors and textures are not used for matching.'));
+  finishing.append(guideItem(background, 'The background', guide?.background || 'A quiet decorative canvas behind the matchable elements. Background colors and textures are not used for matching.', viewer.open));
   finishing.append(guideItem(createCenterHeartSVG(theme),
     theme.showThemeName ? 'This theme, at the heart of it' : theme.showCoupleNames ? 'Husein and Fatema, at the heart of it' : 'The H/F heart',
     theme.showThemeName
       ? 'The theme title frames the little H/F heart in the middle of the board. The title and monogram are decorative, not playable matches.'
       : theme.showCoupleNames
       ? 'Husein and Fatema frame the little H/F heart in the middle of the board. The names and monogram are a decorative keepsake, not playable matches.'
-      : 'The little H/F monogram is the board\'s keepsake. It stays in the middle and is not a playable tile.'));
+      : 'The little H/F monogram is the board\'s keepsake. It stays in the middle and is not a playable tile.', viewer.open));
   canvas.append(finishing);
   content.append(canvas);
   const back = textElement('a', 'Back to the board', 'theme-guide-back');
   back.href = '#app';
   content.append(back);
+  content.append(viewer.dialog);
   container.replaceChildren(content);
   container.hidden = false;
 }

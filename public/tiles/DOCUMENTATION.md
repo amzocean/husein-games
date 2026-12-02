@@ -132,6 +132,8 @@ Previews use `createTileSVG()` with one real board attribute at a time, or `crea
 
 `GUIDES` in `theme-guide.js` maps each current theme name to an introduction, background explanation, and `[title, description]` entries keyed by all 11 motif identifiers. Keep those keys consistent with `shapeNames`, `ringStyles`, and `accentShapes` when artwork changes. Explain both the reference and the illustration choice; distinguish actual series references from original supporting motifs. Dar-e-Nijaat copy must respect the episode-15 boundary. Scheduled/older themes without metadata get readable motif names and generic descriptions automatically.
 
+Explicit `photo-N` references in introductions and descriptions become underlined links that open the corresponding existing `photos/photo-NN.jpg` in an in-page photo dialog. Close it with **X** or **Escape**; native modal focus handling keeps keyboard navigation inside the viewer and restores focus afterward. Viewing references leaves the board and daily-photo selection unchanged: load the static image directly, not the daily-photo API. Modified clicks retain normal new-tab behavior. Write every photo in a list or range as its own reference so each is linked; original supporting motifs without a photo reference remain unlinked. Build links with DOM/text nodes, never description HTML. Regression tests cover link creation, viewer controls, and manifest/file coverage for authored photo references.
+
 ### Score Display
 - Current combo, best combo, tiles cleared (X/24)
 
