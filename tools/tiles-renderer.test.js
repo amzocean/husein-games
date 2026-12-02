@@ -26,6 +26,21 @@ const markup = (theme, attributes, bgColor = theme.palette.bg[0]) =>
     attributes: new Map(attributes.map(attr => [attr.id, attr])),
   }, theme).innerHTML;
 
+const guideDocument = () => ({
+  createElement(tagName) {
+    return {
+      tagName, children: [], events: {}, attributes: {}, textContent: '', open: false, isConnected: true,
+      append(...nodes) { this.children.push(...nodes); },
+      setAttribute(name, value) { this.attributes[name] = value; },
+      removeAttribute(name) { delete this[name]; },
+      addEventListener(name, callback) { this.events[name] = callback; },
+      showModal() { this.open = true; },
+      close() { this.open = false; },
+    };
+  },
+  createTextNode(textContent) { return { textContent }; },
+});
+
 test('soft illustration adds breathing room without changing legacy high-contrast sizing', () => {
   const theme = engine.THEMES.find(item => item.softIllustration);
   assert.ok(theme, 'A soft illustration theme is required for this regression test');
@@ -126,27 +141,15 @@ test('guide photo references link to existing photos without interpreting descri
   }
 });
 
-test('guide photo popup opens, closes, recovers from missing images, and preserves modified clicks', () => {
-  const document = {
-    createElement(tagName) {
-      return {
-        tagName, children: [], events: {}, attributes: {}, textContent: '', open: false,
-        append(...nodes) { this.children.push(...nodes); },
-        setAttribute(name, value) { this.attributes[name] = value; },
-        addEventListener(name, callback) { this.events[name] = callback; },
-        showModal() { this.open = true; },
-        close() { this.open = false; },
-      };
-    },
-    createTextNode(textContent) { return { textContent }; },
-  };
+test('guide photo popup opens, closes, recovers from missing images, and preserves modified clicks', async () => {
+  const document = guideDocument();
   const { createPhotoViewer, photoDescription } = load('theme-guide.js', ['createPhotoViewer', 'photoDescription'], { document });
   const viewer = createPhotoViewer();
   const paragraph = photoDescription('See photo-62.', undefined, viewer.open);
   const link = paragraph.children.find(node => node.tagName === 'a');
   let prevented = false;
   const event = { button: 0, preventDefault() { prevented = true; } };
-  link.events.click(event);
+  await link.events.click(event);
   assert.ok(prevented);
   assert.equal(link.attributes['aria-haspopup'], 'dialog');
   assert.equal(link.attributes['aria-label'], 'View photo 62');
@@ -166,7 +169,7 @@ test('guide photo popup opens, closes, recovers from missing images, and preserv
   assert.match(status.textContent, /could not be loaded/);
   close.events.click();
   assert.equal(viewer.dialog.open, false);
-  viewer.open('photos/photo-42.jpg', 'Photo-42');
+  await viewer.open('photos/photo-42.jpg', 'Photo-42');
   assert.equal(title.textContent, 'Photo 42');
   assert.equal(image.src, 'photos/photo-42.jpg');
   assert.equal(image.hidden, true);
@@ -179,6 +182,116 @@ test('guide photo popup opens, closes, recovers from missing images, and preserv
   link.events.click({ ...event, ctrlKey: true });
   assert.equal(prevented, false);
   assert.equal(viewer.dialog.open, false);
+});
+
+test('guide photo preloading deduplicates downloads, limits background work, and releases blob URLs', async () => {
+  const requests = [];
+  const created = [];
+  const revoked = [];
+  const { createPhotoCache } = load('theme-guide.js', ['createPhotoCache'], {
+    AbortController,
+    fetch: (url, options) => new Promise(resolve => requests.push({ url, options, resolve })),
+    URL: {
+      createObjectURL(blob) { const url = `blob:${blob.name}`; created.push(url); return url; },
+      revokeObjectURL(url) { revoked.push(url); },
+    },
+  });
+  const cache = createPhotoCache(['first.jpg', 'first.jpg', 'second.jpg', 'third.jpg']);
+  const preload = cache.preload();
+  assert.deepEqual(requests.map(request => request.url), ['first.jpg', 'second.jpg']);
+  const shared = cache.load('first.jpg');
+  assert.equal(cache.load('first.jpg'), shared);
+  requests[0].resolve({ ok: true, blob: async () => ({ name: 'first' }) });
+  assert.equal(await shared, 'blob:first');
+  await new Promise(setImmediate);
+  assert.equal(requests.length, 3);
+  for (const [index, name] of [[1, 'second'], [2, 'third']]) {
+    requests[index].resolve({ ok: true, blob: async () => ({ name }) });
+  }
+  await preload;
+  assert.equal(await cache.load('second.jpg'), 'blob:second');
+  assert.equal(requests.length, 3);
+  for (const request of requests) {
+    assert.equal(request.options.cache, 'force-cache');
+    assert.equal(request.options.priority, 'low');
+  }
+  cache.dispose();
+  assert.ok(requests.every(request => request.options.signal.aborted));
+  assert.deepEqual(revoked, created);
+  await assert.rejects(cache.load('first.jpg'), /cancelled/);
+});
+
+test('failed photo preloads do not block other photos and can be retried', async () => {
+  const attempts = new Map();
+  const { createPhotoCache } = load('theme-guide.js', ['createPhotoCache'], {
+    AbortController,
+    fetch: async url => {
+      attempts.set(url, (attempts.get(url) || 0) + 1);
+      if (attempts.get(url) === 1 && url === 'http-error.jpg') return { ok: false, status: 503 };
+      if (attempts.get(url) === 1 && url === 'network-error.jpg') throw new Error('Offline');
+      return { ok: true, blob: async () => ({ url }) };
+    },
+    URL: { createObjectURL: blob => `blob:${blob.url}`, revokeObjectURL() {} },
+  });
+  const cache = createPhotoCache(['http-error.jpg', 'network-error.jpg', 'working.jpg']);
+  await cache.preload();
+  assert.equal(await cache.load('working.jpg'), 'blob:working.jpg');
+  assert.equal(await cache.load('http-error.jpg'), 'blob:http-error.jpg');
+  assert.equal(await cache.load('network-error.jpg'), 'blob:network-error.jpg');
+  assert.equal(attempts.get('working.jpg'), 1);
+  assert.equal(attempts.get('http-error.jpg'), 2);
+  assert.equal(attempts.get('network-error.jpg'), 2);
+  cache.dispose();
+});
+
+test('disposing a photo preload stops queued work and prevents late blob leaks', async () => {
+  const requests = [];
+  const created = [];
+  const { createPhotoCache } = load('theme-guide.js', ['createPhotoCache'], {
+    AbortController,
+    fetch: (url, options) => new Promise(resolve => requests.push({ url, options, resolve })),
+    URL: { createObjectURL(blob) { created.push(blob); return 'blob:late'; }, revokeObjectURL() {} },
+  });
+  const cache = createPhotoCache(['first.jpg', 'second.jpg', 'never-requested.jpg']);
+  const preload = cache.preload();
+  cache.dispose();
+  for (const request of requests) {
+    assert.equal(request.options.signal.aborted, true);
+    request.resolve({ ok: true, blob: async () => ({}) });
+  }
+  await preload;
+  assert.equal(requests.length, 2);
+  assert.equal(created.length, 0);
+});
+
+test('asynchronous popup loads cannot replace a newer photo or reopen a closed viewer', async () => {
+  const requests = [];
+  const { createPhotoViewer } = load('theme-guide.js', ['createPhotoViewer'], { document: guideDocument() });
+  const viewer = createPhotoViewer(url => new Promise(resolve => requests.push({ url, resolve })));
+  const first = viewer.open('first.jpg', 'photo-1');
+  const second = viewer.open('second.jpg', 'photo-2');
+  const [close, title, image] = viewer.dialog.children;
+  requests[0].resolve('blob:first');
+  await first;
+  assert.equal(image.src, undefined);
+  assert.equal(title.textContent, 'Photo 2');
+  requests[1].resolve('blob:second');
+  await second;
+  assert.equal(image.src, 'blob:second');
+  const third = viewer.open('third.jpg', 'photo-3');
+  close.events.click();
+  requests[2].resolve('blob:third');
+  await third;
+  assert.equal(viewer.dialog.open, false);
+  assert.equal(image.src, undefined);
+  const detached = viewer.open('fourth.jpg', 'photo-4');
+  viewer.dialog.isConnected = false;
+  requests[3].resolve('blob:fourth');
+  await detached;
+  assert.equal(image.src, undefined);
+  const fallback = createPhotoViewer(() => Promise.reject(new Error('Fetch failed')));
+  await fallback.open('original.jpg', 'photo-4');
+  assert.equal(fallback.dialog.children[2].src, 'original.jpg');
 });
 
 test('named center keepsakes are opt-in and retain the original monogram', () => {

@@ -46,11 +46,11 @@ A pattern-matching tile puzzle (5×5 = 25 tiles, 24 active + 1 decorative center
   - `createTileSVG()` — assembles tile with white base + tint + board bg + matchable layers
   - `createCenterHeartSVG()` — renders the h❤f monogram center tile, with optional theme-title or legacy Husein/Fatema labels
 - `photos.js` — Daily photo selection from `photos/manifest.json` (one photo per calendar day, sequential, no skips)
-- `theme-guide.js` — Illustrated scroll-down guide: theme-specific reference descriptions, exact renderer previews, and a generic fallback for scheduled/older themes
+- `theme-guide.js` — Illustrated scroll-down guide: theme-specific descriptions, exact renderer previews, photo-reference popups with background caching, and a generic fallback for scheduled/older themes
 - `photos/` — Personal photos revealed as tiles are cleared (75 manifest-listed photos; filenames are not a contiguous sequence)
 - `update-photos.ps1` — PowerShell script to regenerate `photos/manifest.json` from image files in `photos/`
 - `../../validate-themes.js` — Pre-commit theme validator (10 checks, all must pass)
-- `../../tools/tiles-renderer.test.js` — Dependency-free regression tests: soft/legacy sizing, runtime rendering coverage, distinct variants, no sticker styling, complete current-theme explanations, legacy named centers, current/archived theme-title centers, balanced natural-language title wrapping, and complete-board matching/reset
+- `../../tools/tiles-renderer.test.js` — Dependency-free regression tests: soft/legacy sizing, runtime rendering coverage, distinct variants, no sticker styling, complete current-theme explanations, photo links/popups, cancellable photo preloading and cleanup, legacy named centers, current/archived theme-title centers, balanced natural-language title wrapping, and complete-board matching/reset
 
 ## Tile SVG Layer Stack (back-to-front)
 
@@ -133,6 +133,8 @@ Previews use `createTileSVG()` with one real board attribute at a time, or `crea
 `GUIDES` in `theme-guide.js` maps each current theme name to an introduction, background explanation, and `[title, description]` entries keyed by all 11 motif identifiers. Keep those keys consistent with `shapeNames`, `ringStyles`, and `accentShapes` when artwork changes. Explain both the reference and the illustration choice; distinguish actual series references from original supporting motifs. Dar-e-Nijaat copy must respect the episode-15 boundary. Scheduled/older themes without metadata get readable motif names and generic descriptions automatically.
 
 Explicit `photo-N` references in introductions and descriptions become underlined links that open the corresponding existing `photos/photo-NN.jpg` in an in-page photo dialog. Close it with **X** or **Escape**; native modal focus handling keeps keyboard navigation inside the viewer and restores focus afterward. Viewing references leaves the board and daily-photo selection unchanged: load the static image directly, not the daily-photo API. Modified clicks retain normal new-tab behavior. Write every photo in a list or range as its own reference so each is linked; original supporting motifs without a photo reference remain unlinked. Build links with DOM/text nodes, never description HTML. Regression tests cover link creation, viewer controls, and manifest/file coverage for authored photo references.
+
+After each guide renders, preload its unique linked photos in the background, at most two at a time and at low fetch priority. Downloads use `force-cache` to reuse the browser's HTTP cache on subsequent games. Popups share pending downloads and reuse compressed-image blob URLs rather than fetching again; images are only decoded when viewed to avoid retaining full-resolution decoded copies for the whole theme. A new game aborts the old preload queue and revokes its blob URLs before warming the new guide. Failed preloads are retryable, and a failed popup fetch falls back to the original static image URL. Preloading never delays board rendering, loads unlinked gallery photos, or calls the daily-photo API.
 
 ### Score Display
 - Current combo, best combo, tiles cleared (X/24)

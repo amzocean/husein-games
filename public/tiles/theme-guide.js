@@ -349,6 +349,8 @@ const GROUPS = [
   { title: 'The corner details', key: 'accentShapes', type: 'accent', property: 'accentShape' },
 ];
 
+let activePhotoCache = null;
+
 function textElement(tag, text, className) {
   const element = document.createElement(tag);
   element.textContent = text;
@@ -373,7 +375,7 @@ function photoDescription(text, className, onPhotoClick) {
       link.addEventListener('click', event => {
         if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        onPhotoClick(link.href, match[0]);
+        return onPhotoClick(link.href, match[0]);
       });
     }
     paragraph.append(link);
@@ -383,7 +385,60 @@ function photoDescription(text, className, onPhotoClick) {
   return paragraph;
 }
 
-function createPhotoViewer() {
+function createPhotoCache(urls) {
+  const pending = new Map();
+  const sources = new Set();
+  const controller = new AbortController();
+  const unique = [...new Set(urls)];
+
+  function load(url, priority = 'high') {
+    if (controller.signal.aborted) return Promise.reject(new Error('Photo preload cancelled'));
+    if (pending.has(url)) return pending.get(url);
+    const request = fetch(url, { cache: 'force-cache', priority, signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error(`Photo request failed: ${response.status}`);
+        return response.blob();
+      })
+      .then(blob => {
+        if (controller.signal.aborted) throw new Error('Photo preload cancelled');
+        const source = URL.createObjectURL(blob);
+        sources.add(source);
+        return source;
+      })
+      .catch(error => {
+        pending.delete(url);
+        throw error;
+      });
+    pending.set(url, request);
+    return request;
+  }
+
+  return {
+    load,
+    preload() {
+      let next = 0;
+      const worker = async () => {
+        while (next < unique.length && !controller.signal.aborted) {
+          try {
+            await load(unique[next++], 'low');
+          } catch {
+            // Opening a failed reference retries it without blocking the board.
+          }
+        }
+      };
+      return Promise.all(Array.from({ length: Math.min(2, unique.length) }, worker));
+    },
+    dispose() {
+      controller.abort();
+      for (const source of sources) URL.revokeObjectURL(source);
+      sources.clear();
+      pending.clear();
+    },
+  };
+}
+
+function createPhotoViewer(loadPhoto = url => url) {
+  let requestId = 0;
   const dialog = document.createElement('dialog');
   dialog.className = 'theme-photo-dialog';
   dialog.setAttribute('aria-labelledby', 'theme-photo-title');
@@ -411,14 +466,22 @@ function createPhotoViewer() {
   dialog.append(close, title, image, status);
   return {
     dialog,
-    open(url, label) {
+    async open(url, label) {
+      const request = ++requestId;
       title.textContent = label.replace(/^photo-/i, 'Photo ');
       image.alt = `Referenced ${title.textContent.toLowerCase()}`;
       image.hidden = true;
+      image.removeAttribute('src');
       status.textContent = 'Loading photo...';
       status.hidden = false;
-      image.src = url;
       if (!dialog.open) dialog.showModal();
+      let source;
+      try {
+        source = await loadPhoto(url);
+      } catch {
+        source = url;
+      }
+      if (request === requestId && dialog.open && dialog.isConnected) image.src = source;
     },
   };
 }
@@ -443,7 +506,9 @@ function guideItem(preview, name, description, onPhotoClick) {
 function renderThemeGuide(board, container) {
   const theme = board.theme;
   const guide = GUIDES[theme.name];
-  const viewer = createPhotoViewer();
+  activePhotoCache?.dispose();
+  let photoCache;
+  const viewer = createPhotoViewer(url => photoCache.load(url));
   const content = document.createDocumentFragment();
   content.append(textElement('p', 'Behind the tiles', 'theme-guide-eyebrow'));
   const title = textElement('h2', `${theme.emoji} ${theme.name}`);
@@ -511,6 +576,9 @@ function renderThemeGuide(board, container) {
   content.append(viewer.dialog);
   container.replaceChildren(content);
   container.hidden = false;
+  photoCache = createPhotoCache([...container.querySelectorAll('.theme-guide-photo')].map(link => link.href));
+  activePhotoCache = photoCache;
+  void photoCache.preload();
 }
 
 export { renderThemeGuide };
