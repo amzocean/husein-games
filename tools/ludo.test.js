@@ -84,11 +84,11 @@ function table(playerCount = 2, mode) {
   return { api, host, players, choose, connect, tick };
 }
 
-test('only the connected host can choose a supported mode for exactly two connected players', () => {
+test('only the connected host can choose a supported mode with at least two connected players', () => {
   const room = table(1);
   room.choose('quick-clash');
   assert.equal(room.api.game.mode, 'classic');
-  assert.match(room.host.error, /exactly 2/);
+  assert.match(room.host.error, /at least 2/);
   const guest = room.connect();
   guest.fire('join', { name: 'Guest' });
   guest.fire('set_mode', { sessionId: room.host.sessionId, mode: 'quick-clash' });
@@ -113,17 +113,18 @@ test('joining, disconnecting, rejoining and expiring lobby seats keep mode eligi
   room.choose('quick-clash');
   const third = room.connect();
   third.fire('join', { name: 'Third' });
-  assert.equal(room.host.state.mode, 'classic');
-  room.choose('quick-clash');
-  assert.equal(room.api.game.mode, 'classic');
+  assert.equal(room.host.state.mode, 'quick-clash');
+  const fourth = room.connect();
+  fourth.fire('join', { name: 'Fourth' });
+  assert.equal(room.host.state.mode, 'quick-clash');
+  fourth.fire('disconnect');
+  assert.equal(room.host.state.mode, 'quick-clash');
   third.fire('disconnect');
-  room.choose('quick-clash');
   assert.equal(room.api.game.mode, 'quick-clash');
   const returningThird = room.connect();
   returningThird.fire('rejoin', third.sessionId);
-  assert.equal(room.host.state.mode, 'classic');
+  assert.equal(room.host.state.mode, 'quick-clash');
   returningThird.fire('disconnect');
-  room.choose('quick-clash');
   room.tick(5 * 60 * 1000);
   assert.equal(room.api.game.players.length, 2);
   assert.equal(room.host.state.mode, 'quick-clash');
@@ -131,6 +132,7 @@ test('joining, disconnecting, rejoining and expiring lobby seats keep mode eligi
   assert.equal(room.host.state.mode, 'classic');
   const returningGuest = room.connect();
   returningGuest.fire('rejoin', room.players[1].sessionId);
+  assert.equal(room.host.state.mode, 'classic');
   room.choose('quick-clash');
   room.host.fire('start', room.host.sessionId);
   const reconnectedHost = room.connect();
@@ -152,31 +154,68 @@ test('Classic remains the default for legacy start requests and for two, three o
       assert.equal(room.host.state.mode, 'classic');
     }
   }
-  const invalid = table(3);
-  invalid.api.game.mode = 'quick-clash';
-  invalid.host.fire('start', invalid.host.sessionId);
-  assert.equal(invalid.api.game.phase, 'lobby');
-  assert.match(invalid.host.error, /exactly 2/);
 });
 
-function completeMove(room, route, value) {
+test('Quick Clash supports two, three and four players with one piece out for every colour', () => {
+  for (const playerCount of [2, 3, 4]) {
+    const room = table(playerCount);
+    room.choose('quick-clash');
+    room.choose('classic');
+    assert.equal(room.host.state.mode, 'classic');
+    room.choose('quick-clash');
+    room.host.fire('start', room.host.sessionId);
+    assert.equal(room.host.state.phase, 'playing');
+    assert.equal(room.host.state.mode, 'quick-clash');
+    assert.equal(Object.keys(room.host.state.tokens).length, playerCount);
+    for (const player of room.players) {
+      assert.equal(player.state.mode, 'quick-clash');
+      for (const steps of Object.values(player.state.tokens)) assert.deepEqual(steps, [1, 0, 0, 0]);
+    }
+  }
+  const invalid = table();
+  invalid.choose('quick-clash');
+  invalid.players[1].fire('disconnect');
+  invalid.host.fire('start', invalid.host.sessionId);
+  assert.equal(invalid.api.game.phase, 'lobby');
+  assert.equal(invalid.api.game.players.length, 2);
+  assert.match(invalid.host.error, /at least 2 connected/);
+});
+
+function completeMove(room, route, value, playerIndex = 0) {
   const { game } = room.api;
-  game.diceBag.red = [value];
+  const player = room.players[playerIndex];
+  const color = game.players[playerIndex].color;
+  game.currentPlayerIndex = playerIndex;
+  game.diceBag[color] = [value];
   if (route === 'manual' || route === 'auto-pick') {
     game.diceValue = value;
     game.diceRolled = true;
   }
   if (route === 'manual') {
-    room.host.fire('move', { sessionId: room.host.sessionId, tokenIndex: 0 });
+    player.fire('move', { sessionId: player.sessionId, tokenIndex: 0 });
   } else if (route === 'auto-roll' || route === 'auto-pick') {
     room.api.startAutoPlayTimer();
     room.tick(61500);
   } else {
-    room.host.fire(route === 'debug' ? 'debug_roll' : 'roll',
-      route === 'debug' ? { sessionId: room.host.sessionId, value } : room.host.sessionId);
+    player.fire(route === 'debug' ? 'debug_roll' : 'roll',
+      route === 'debug' ? { sessionId: player.sessionId, value } : player.sessionId);
     room.tick(1500);
   }
 }
+
+test('third and fourth players can enter on 1 in every move path and pass the turn without a bonus', () => {
+  for (const playerCount of [3, 4]) {
+    for (const route of ['manual', 'roll', 'auto-roll', 'auto-pick', 'debug']) {
+      const room = table(playerCount, 'quick-clash');
+      const color = room.api.game.players[playerCount - 1].color;
+      room.api.game.tokens[color] = [0, 57, 57, 57];
+      completeMove(room, route, 1, playerCount - 1);
+      assert.equal(room.api.game.tokens[color][0], 1, `${playerCount} players, ${route}`);
+      assert.equal(room.api.game.currentPlayerIndex, 0, `${playerCount} players, ${route}`);
+      assert.equal(room.api.game.phase, 'playing');
+    }
+  }
+});
 
 test('all five move paths honor entry on 1 without a bonus, entry on 6, captures, home bonuses and wins', () => {
   for (const mode of ['classic', 'quick-clash']) {
@@ -312,13 +351,26 @@ test('lobby selection is host-only, uses connected counts, and shows the shared 
   third.fire('join', { name: 'Third' });
   browser.api.setState(room.host.state, room.host.sessionId);
   browser.api.renderLobby();
-  assert.equal(browser.get('lobbyModes').style.display, 'none');
-  assert.equal(browser.get('modeClassic').checked, true);
-  room.players[1].fire('disconnect');
+  assert.equal(browser.get('lobbyModes').style.display, 'block');
+  assert.equal(browser.get('modeQuickClash').checked, true);
+  const fourth = room.connect();
+  fourth.fire('join', { name: 'Fourth' });
+  browser.api.setState(room.host.state, room.host.sessionId);
+  browser.api.renderLobby();
+  assert.equal(browser.get('lobbyModes').style.display, 'block');
+  assert.equal(browser.get('modeQuickClash').checked, true);
   third.fire('disconnect');
+  fourth.fire('disconnect');
+  browser.api.setState(room.host.state, room.host.sessionId);
+  browser.api.renderLobby();
+  assert.equal(browser.get('lobbyModes').style.display, 'block');
+  assert.equal(browser.get('modeQuickClash').checked, true);
+  room.players[1].fire('disconnect');
   browser.api.setState(room.host.state, room.host.sessionId);
   browser.api.renderLobby();
   assert.equal(browser.get('lobbyStart').style.display, 'none');
+  assert.equal(browser.get('lobbyModes').style.display, 'none');
+  assert.equal(browser.get('modeClassic').checked, true);
 });
 
 test('playing and finished boards remove only Quick Clash neutral stars and name the locked mode', () => {

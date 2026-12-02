@@ -182,11 +182,11 @@ button:active { transform: scale(0.95); }
     </div>
     <div id="lobbyModes" class="mode-options" style="display:none;">
       <fieldset id="modeChoices">
-        <legend>Just the two of you?</legend>
+        <legend>How shall we play?</legend>
         <label class="mode-option"><input id="modeClassic" type="radio" name="ludoMode" value="classic" onchange="setGameMode(this.value)" checked><span><strong>Classic</strong><small>The usual rules: enter on 6, with safe stars.</small></span></label>
         <label class="mode-option"><input id="modeQuickClash" type="radio" name="ludoMode" value="quick-clash" onchange="setGameMode(this.value)"><span><strong>Quick Clash</strong><small>One piece starts out. Enter on 1 or 6. Only coloured starts and home lanes are safe.</small></span></label>
       </fieldset>
-      <p class="mode-help">The host chooses. Both modes use one die and four pieces each.</p>
+      <p class="mode-help">The host chooses. Both modes support 2-4 players, with one die and four pieces each.</p>
     </div>
     <p id="lobbyModeSummary" class="mode-help" role="status"></p>
     <div id="lobbyStart" style="display:none;">
@@ -1026,13 +1026,13 @@ function renderLobby() {
 
   document.getElementById('lobbyJoin').style.display = (!isInGame && state.players.length < 4) ? 'block' : 'none';
   document.getElementById('lobbyStart').style.display = (isCreator && connectedCount >= 2) ? 'block' : 'none';
-  document.getElementById('lobbyModes').style.display = connectedCount === 2 ? 'block' : 'none';
+  document.getElementById('lobbyModes').style.display = connectedCount >= 2 ? 'block' : 'none';
   document.getElementById('modeChoices').disabled = !isCreator;
   document.getElementById('modeClassic').checked = !quickClash;
   document.getElementById('modeQuickClash').checked = quickClash;
   document.getElementById('lobbyModeSummary').textContent = quickClash
     ? 'Quick Clash selected: more chasing, fewer hiding places. Get all four pieces home to win.'
-    : 'Classic selected.' + (connectedCount === 2 ? ' The host can switch to Quick Clash.' : ' Quick Clash is available with exactly two connected players.');
+    : 'Classic selected.' + (connectedCount >= 2 ? ' The host can switch to Quick Clash.' : ' Quick Clash is available with at least two connected players.');
   document.getElementById('lobbyStartButton').textContent = quickClash ? 'Start Quick Clash' : 'Start Classic';
   document.getElementById('lobbyReset').style.display = isCreator ? 'block' : 'none';
   document.getElementById('lobbyWait').style.display = (isInGame && !isCreator) ? 'block' : 'none';

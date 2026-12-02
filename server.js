@@ -425,7 +425,7 @@ const SAFE_SQUARES = [0, 8, 13, 21, 26, 34, 39, 47];
 const QUICK_CLASH_SAFE_SQUARES = Object.values(START_OFFSETS);
 
 function syncLobbyMode() {
-  if (game?.phase === 'lobby' && game.players.filter(player => player.connected).length !== 2) {
+  if (game?.phase === 'lobby' && game.players.filter(player => player.connected).length < 2) {
     game.mode = 'classic';
   }
 }
@@ -835,8 +835,8 @@ ludoNs.on('connection', (socket) => {
       socket.emit('error_msg', 'Choose Classic or Quick Clash.');
       return;
     }
-    if (mode === 'quick-clash' && game.players.filter(player => player.connected).length !== 2) {
-      socket.emit('error_msg', 'Quick Clash needs exactly 2 connected players.');
+    if (mode === 'quick-clash' && game.players.filter(player => player.connected).length < 2) {
+      socket.emit('error_msg', 'Quick Clash needs at least 2 connected players.');
       return;
     }
     game.mode = mode;
@@ -860,10 +860,6 @@ ludoNs.on('connection', (socket) => {
     const connectedPlayers = game.players.filter(p => p.connected);
     if (connectedPlayers.length < 2) {
       socket.emit('error_msg', 'Need at least 2 connected players to start.');
-      return;
-    }
-    if (game.mode === 'quick-clash' && connectedPlayers.length !== 2) {
-      socket.emit('error_msg', 'Quick Clash needs exactly 2 connected players.');
       return;
     }
     // Remove any disconnected lobby players before starting.

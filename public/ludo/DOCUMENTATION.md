@@ -7,9 +7,9 @@
 ## Overview
 Classic Ludo board game ("H&F Ludo"), 2-4 players, real-time multiplayer via Socket.IO. Mobile-optimized with Canvas rendering, sound effects, haptic feedback, spectator mode, exit/end game controls, dice roll animation, token step-by-step animation, confetti on win, emoji reactions, turn timer countdown, in-game chat, per-player board rotation, live commentary toasts, and player nudge system.
 
-## Two-Player Quick Clash
+## Quick Clash (2-4 Players)
 
-The host can choose **Classic** or **Quick Clash** in the lobby when exactly two players are connected. Both players see the selection before the host starts. Classic remains the default; three- and four-player games are always Classic.
+The host can choose **Classic** or **Quick Clash** in the lobby with 2-4 connected players. Everyone sees the selection before the host starts. Classic remains the default for every player count.
 
 | Rule | Classic | Quick Clash |
 |------|---------|-------------|
@@ -20,17 +20,17 @@ The host can choose **Classic** or **Quick Clash** in the lobby when exactly two
 | Extra turns | Six, capture, or reaching home | Unchanged; entering on 1 alone gives **no** bonus |
 | Finish and win | Exact roll; all four pieces home | Unchanged |
 
-This is a custom house mode, not an official Ludo ruleset. It addresses slow two-player openings and excessive hiding without adding a second die, a second colour per player, new capture requirements, or a different win condition. More captures are the design goal, not a proven balance claim. Colour assignment, per-player dice bags, mercy sixes, timers, reconnection, and the existing dice-picker behaviour are unchanged.
+This is a custom house mode, not an official Ludo ruleset. Originally introduced to address slow two-player openings and excessive hiding, the same rules also support three or four players without a second die, a second colour per player, new capture requirements, or a different win condition. Larger groups should have a busier board, but more captures or shorter games are not proven balance claims. Colour assignment, per-player dice bags, mercy sixes, timers, reconnection, commentary, and the existing dice-picker behaviour are unchanged.
 
-**Lobby and reconnect behaviour:** `game.mode` is shared authoritative state. `set_mode` validates both the host's session and current socket; Quick Clash requires exactly two connected players. Joining, disconnecting, rejoining, and lobby-seat expiry normalize the selection back to Classic whenever the connected count is no longer two. After a temporary two-player lobby disconnect, the host must select Quick Clash again. The server rechecks the count at start and removes disconnected lobby seats as before. Once playing, the mode is locked and survives reconnects; a Classic game losing its third player does not become Quick Clash.
+**Lobby and reconnect behaviour:** `game.mode` is shared authoritative state. `set_mode` validates both the host's session and current socket; Quick Clash requires at least two connected players, with the existing four-seat lobby limit. Joining, disconnecting, rejoining, and lobby-seat expiry retain the selection while 2-4 players are connected, and normalize it back to Classic only if fewer than two remain connected. After a temporary two-player lobby disconnect, the host must select Quick Clash again. The server requires at least two connected players at start and removes disconnected lobby seats as before. Once playing, the mode is locked and survives reconnects; player departures do not switch either mode.
 
 **Implementation invariants:** `canLeaveBase()` is used by both `canMoveToken()` and `moveToken()`, so every existing move path uses the same entry rules. Entering on either face places a token at step 1. `checkCapture()` selects the mode's safe indices: Quick Clash protects `[0, 13, 26, 39]`. Home lanes never enter the common-path capture check. The client mirrors base-entry eligibility for highlights/taps and removes the four neutral star drawings in Quick Clash; do not make those cells capturable while leaving safe-star markings on the board. Both playing and finished screens retain the mode label and matching board.
 
 ### Quick Clash Validation
 
-Run `npm run ludo:test`. `tools/ludo.test.js` runs the actual Ludo server section and inline client in isolated VMs with fake sockets, timers, and Canvas. It covers host-only selection, roster/reconnect/expiry races, the legacy scalar `start` request, Classic with 2/3/4 players, client/server move parity, all safe-square changes, home protection, exact finish, and all **five** completion paths for entry, captures, bonuses, and wins.
+Run `npm run ludo:test`. `tools/ludo.test.js` runs the actual Ludo server section and inline client in isolated VMs with fake sockets, timers, and Canvas. It covers host-only selection, roster/reconnect/expiry races, the legacy scalar `start` request, both modes with 2/3/4 players, client/server move parity, all safe-square changes, home protection, exact finish, and all **five** completion paths for entry, captures, bonuses, and wins, including entry/turn advancement for the third and fourth colours.
 
-For browser validation, use a disposable server and isolated browser sessions rather than changing another running game's state. Check both players see the host's choice, a third join resets Classic, a two-player Classic game still starts normally, Quick Clash starts with one piece out each, base pieces highlight and move on 1 without a bonus, former neutral stars are unmarked and capturable, and reconnects retain the active mode. Check the lobby, board, and controls on a narrow phone viewport.
+For browser validation, use a disposable server and isolated browser sessions rather than changing another running game's state. Check everyone sees the host's choice, third/fourth joins retain Quick Clash, both modes start with 2/3/4 players, Quick Clash starts with one piece out each, base pieces highlight and move on 1 without a bonus, former neutral stars are unmarked and capturable, and reconnects retain the active mode. Check the lobby, board, and controls on a narrow phone viewport.
 
 ## Visual Theme
 - **Romantic blush** — background `#fff5f5`, white cards with rose-tinted borders
@@ -52,7 +52,7 @@ Single file containing all HTML, CSS, and JavaScript.
 
 ### Screens (CSS class `.screen`, toggled via `.active`)
 1. **`screen-idle`** — No game running. Shows "Create Game" button with name input.
-2. **`screen-lobby`** — Game created, waiting for players. Shows player list with color dots, join form, host-only mode choice with exactly two connected players, shared selection summary, and start button (creator only, 2+ connected players required).
+2. **`screen-lobby`** — Game created, waiting for players. Shows player list with color dots, join form, host-only mode choice with 2-4 connected players, shared selection summary, and start button (creator only, 2+ connected players required).
 3. **`screen-playing`** — Active game. Mode/rules summary, Canvas board, dice button, turn indicator, pick/no-move hints, capture banner, turn timer bar, emoji reaction bar, chat panel, exit/end game buttons. Debug panel exists in HTML but is hidden (activation code commented out).
 4. **`screen-finished`** — Game over. Shows final board state, winner message, and "New Game" button.
 
@@ -225,8 +225,8 @@ COMMENTARY_COOLDOWN = 2             // minimum turns between non-forced comments
 | `rejoin` | `sessionId` | Reconnect to existing game |
 | `create` | `{ name }` | Create new game (becomes lobby host) |
 | `join` | `{ name }` | Join existing lobby |
-| `set_mode` | `{ sessionId, mode }` | Host's current socket chooses `classic` or `quick-clash` in lobby; Quick Clash needs exactly two connected players |
-| `start` | `sessionId` | Start selected mode (host's current socket only, 2+ connected players; exactly two for Quick Clash). Legacy scalar payload unchanged |
+| `set_mode` | `{ sessionId, mode }` | Host's current socket chooses `classic` or `quick-clash` in lobby; Quick Clash needs at least two connected players |
+| `start` | `sessionId` | Start selected mode (host's current socket only, 2+ connected players). Legacy scalar payload unchanged |
 | `roll` | `sessionId` | Roll dice (current player only) |
 | `move` | `{ sessionId, tokenIndex }` | Move a token (current player only) |
 | `debug_roll` | `{ sessionId, value }` | Force dice value (debug) |
@@ -249,7 +249,7 @@ COMMENTARY_COOLDOWN = 2             // minimum turns between non-forced comments
 
 ### Game Flow
 1. **Idle** → Someone creates a game → **Lobby**
-2. **Lobby** → Players join (2-4). With exactly two connected, host may choose Quick Clash; otherwise Classic. Creator clicks Start → **Playing**
+2. **Lobby** → Players join (2-4). With at least two connected, host chooses Classic or Quick Clash. Creator clicks Start → **Playing**
 3. **Playing** → Players take turns rolling dice and moving tokens
 4. **Finished** → Someone gets all 4 tokens to step 57, or timeout/disconnect
 5. Auto-reset to **Idle** after 30 seconds (10s for idle timeout)

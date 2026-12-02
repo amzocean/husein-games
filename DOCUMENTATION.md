@@ -8,7 +8,7 @@ This is a personal game portal built for Husein and Fatema — a romantic-themed
 - **💌 Valentines** — A love-letter puzzle adventure (single-player, fully static, 6 levels) → [Valentines docs](public/valentines/DOCUMENTATION.md)
 - **🧩 Photo Tiles** — A pattern-matching tile puzzle with five photo-inspired Little Moments themes, plus a separate birthday schedule (single-player, SVG-rendered) → [Photo Tiles docs](public/tiles/DOCUMENTATION.md)
 - **Photo Cabo** — A two-phone memory/card game using the existing photos as 0–13 card designs, with Peek/Spy/Swap, standard Cabo scoring, one shared code-free table, and a 15-minute idle reset → [Photo Cabo docs](public/photo-cabo/DOCUMENTATION.md)
-- **🎲 Ludo** — Classic board game for 2-4 players, plus an opt-in two-player Quick Clash house mode: one piece starts out, enter on 1 or 6, and only coloured starts/home lanes are safe. Real-time multiplayer via Socket.IO with Canvas rendering → [Ludo docs](public/ludo/DOCUMENTATION.md)
+- **🎲 Ludo** — Classic board game for 2-4 players, plus an opt-in Quick Clash house mode for the same player counts: one piece each starts out, enter on 1 or 6, and only coloured starts/home lanes are safe. Real-time multiplayer via Socket.IO with Canvas rendering → [Ludo docs](public/ludo/DOCUMENTATION.md)
 - **🃏 H♥F Deal** — A 2-player card game (simplified Monopoly Deal), collect 3 sets to win, real-time multiplayer via Socket.IO → [H♥F Deal docs](public/cards/DOCUMENTATION.md)
 - **📜 Hidaayat Ciphers** — A substitution cipher puzzle decoding wisdom quotes from Raudat Hidayaat 1, with post-solve book page reveal (single-player, no server logic) → [Hidaayat Ciphers docs](public/hidaayat-ciphers/DOCUMENTATION.md)
 - **📖 Hidaayaat Lookup** — A static single-player search page (`public/quote-search/`) over 142 quotes across 2 volumes of Raudat Hidayaat.
@@ -20,7 +20,7 @@ This is a personal game portal built for Husein and Fatema — a romantic-themed
 - Tiles personalization should follow confirmed preferences and supplied visual references, not assumptions. When replacing a motif, update its related accents, textures, identifiers, guide copy, and collection documentation together while preserving archived artwork. Keep the h❤f center monogram; optional theme-title labels must fit at phone tile size.
 - Photo Cabo lives in `lib/photoCabo/` and `public/photo-cabo/`, isolated in Socket.IO namespace `/photo-cabo`. Its engine is authoritative: never send unknown card values to either browser. One shared table has two token-protected seats, no room-code entry or spectators, and a 15-minute idle reset even when both players are connected. Fourteen random photos map to 0–13 for an entire match, not a single round. Results must explicitly name the winner and prominently show both raw card totals, separately from penalties and awarded points. Run `npm run photo-cabo:test` for engine, room, and result-UI regressions.
 - Ludo's server logic has **5 separate code paths** that complete a token move. Any change to post-move behavior (extra turns, win checks, captures) MUST be applied to all 5. This is the #1 source of Ludo bugs (see [Ludo docs](public/ludo/DOCUMENTATION.md)).
-- Ludo defaults to Classic. Quick Clash is host-selected only with exactly two connected lobby players, resets to Classic if that count changes, and locks at start. Entry on 1 must not grant an extra turn; the four neutral safe-star drawings must disappear along with their capture immunity. Run `npm run ludo:test` for all five move paths, roster/reconnect rules, Classic regressions, and client/board parity.
+- Ludo defaults to Classic. Quick Clash is host-selected with 2-4 connected lobby players, stays selected through valid roster changes, resets to Classic only below two connected players, and locks at start. Entry on 1 must not grant an extra turn; the four neutral safe-star drawings must disappear along with their capture immunity. Run `npm run ludo:test` for all five move paths, roster/reconnect rules, Classic regressions, and client/board parity.
 - The site runs on Render free tier — no persistent storage, auto-deploys on push to `main`, 30s cold starts.
 - Git pushes use the **browser-based credential manager** (personal GitHub account `amzocean`). The `gh` CLI is linked to a work account — do NOT use it for this repo.
 
@@ -56,7 +56,7 @@ When updating this documentation: don't just record WHAT changed. Record WHY, wh
 - **Render dashboard**: https://dashboard.render.com (free tier, auto-deploys on push to main)
 - **Tiles validator**: `node validate-themes.js` — run before every tiles commit (10 checks, all must pass)
 - **Photo Cabo tests**: `npm run photo-cabo:test` — engine, single-table lifecycle, privacy, idle reset, and winner/card-total presentation
-- **Ludo tests**: `npm run ludo:test` — two-player Quick Clash, unchanged Classic, all five move paths, lobby mode selection, and matching client highlights/safe markings
+- **Ludo tests**: `npm run ludo:test` — Quick Clash and unchanged Classic with 2/3/4 players, all five move paths, lobby mode selection, and matching client highlights/safe markings
 - **⚠️ DO NOT modify gh CLI auth** — `gh` is linked to work account `huseinm_microsoft`. Git pushes use browser-based credential manager.
 
 ---
