@@ -284,18 +284,37 @@ test('all four starts stay safe, all four neutral stars become capturable, and h
   }
 });
 
-function client() {
+function client(options = {}) {
   const elements = new Map();
   const texts = [];
+  const textCalls = [];
+  const handlers = new Map();
+  const sent = [];
+  const timers = new Map();
+  const frames = new Map();
+  const motion = { matches: Boolean(options.reducedMotion) };
+  let now = 1000;
+  let nextId = 0;
   const ctx = new Proxy({}, { get: (target, key) => target[key] ?? (
-    key === 'fillText' ? text => texts.push(text) : () => {}
+    key === 'fillText' ? (text, ...args) => { texts.push(text); textCalls.push({ text, args }); } : () => {}
   ) });
   function element() {
-    return {
-      style: {}, classList: { add() {}, remove() {} },
+    const node = {
+      style: { setProperty(key, value) { this[key] = value; } },
+      className: '', children: [], attributes: {},
       innerHTML: '', textContent: '', width: 300, height: 300,
-      appendChild() {}, addEventListener() {}, getContext: () => ctx
+      appendChild(child) { this.children.push(child); },
+      replaceChildren(...children) { this.children = children; },
+      setAttribute(key, value) { this.attributes[key] = value; },
+      getAttribute(key) { return this.attributes[key] ?? null; },
+      addEventListener() {}, getContext: () => ctx
     };
+    node.classList = {
+      add(name) { node.className += ' ' + name; },
+      remove(name) { node.className = node.className.split(' ').filter(value => value !== name).join(' '); },
+      contains(name) { return node.className.split(' ').includes(name); }
+    };
+    return node;
   }
   function get(id) {
     if (!elements.has(id)) elements.set(id, element());
@@ -303,16 +322,37 @@ function client() {
   }
   const api = vm.runInNewContext(clientSource + `\n({
     setState(value, sessionId) { state = value; mySessionId = sessionId; cellSize = 20; },
-    getValidTokenIndices, renderLobby, renderPlaying, renderFinished,
+    getValidTokenIndices, renderLobby, renderPlaying, renderFinished, renderPlayerBadges,
+    get captureActive() { return captureFlash !== null; },
     draw() { drawBoard(document.getElementById('board').getContext('2d'), document.getElementById('board')); }
   })`, {
-    io: () => ({ on() {}, emit() {} }),
-    document: { getElementById: get, createElement: element, addEventListener() {} },
+    io: () => ({
+      on(event, handler) { handlers.set(event, handler); },
+      emit(event, data) { sent.push({ event, data }); }
+    }),
+    document: { getElementById: get, createElement: element, addEventListener() {}, querySelectorAll: () => [] },
     localStorage: { getItem: () => 'off' },
-    window: { addEventListener() {}, innerWidth: 390 },
-    setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: () => 0
+    window: { addEventListener() {}, innerWidth: 390, matchMedia: () => motion },
+    navigator: { vibrate() {} },
+    Date: class extends Date { static now() { return now; } },
+    setTimeout(fn, delay) { timers.set(++nextId, { at: now + delay, fn }); return nextId; },
+    clearTimeout(id) { timers.delete(id); },
+    requestAnimationFrame(fn) { frames.set(++nextId, fn); return nextId; },
+    cancelAnimationFrame(id) { frames.delete(id); }
   }, { filename: 'ludo-client.js' });
-  return { api, get, texts };
+  function tick(ms) {
+    now += ms;
+    for (const [id, timer] of [...timers]) {
+      if (timer.at <= now) { timers.delete(id); timer.fn(); }
+    }
+  }
+  function frame(ms = 0) {
+    tick(ms);
+    const callbacks = [...frames.values()];
+    frames.clear();
+    callbacks.forEach(callback => callback());
+  }
+  return { api, get, texts, textCalls, sent, motion, tick, frame, receive: (event, data) => handlers.get(event)(data) };
 }
 
 test('client highlights match authoritative moves, including multiple base pieces on 1 and exact finish', () => {
@@ -392,4 +432,120 @@ test('playing and finished boards remove only Quick Clash neutral stars and name
     assert.equal(browser.texts.filter(text => text === '\u2605').length, mode === 'classic' ? 4 : 0);
     assert.equal(browser.get('finishedMode').textContent, mode === 'classic' ? 'Classic Ludo' : 'Quick Clash');
   }
+});
+
+function descendants(node, className) {
+  return node.children.flatMap(child => [
+    ...(child.classList.contains(className) ? [child] : []),
+    ...descendants(child, className)
+  ]);
+}
+
+test('player badges show only finished pieces as home, identify you and the turn, and preserve literal names', () => {
+  const browser = client();
+  const room = table(4, 'quick-clash');
+  const state = room.host.state;
+  state.players[0].name = '<img src=x>';
+  state.currentPlayerIndex = 2;
+  state.tokens = { red: [0, 52, 56, 57], green: [57, 57, 57, 57], yellow: [1, 0, 0, 0], blue: [57, 57, 51, 55] };
+  const original = JSON.stringify(state);
+  browser.api.setState(state, room.players[1].sessionId);
+  browser.api.renderPlaying();
+  const badges = browser.get('playerBadges').children;
+  assert.equal(badges.length, 4);
+  assert.deepEqual(badges.map(badge => descendants(badge, 'is-home').length), [1, 4, 0, 2]);
+  assert.ok(badges.every(badge => descendants(badge, 'home-dot').length === 4));
+  assert.equal(descendants(browser.get('playerBadges'), 'turn-crown').length, 1);
+  assert.equal(badges[2].getAttribute('aria-current'), 'true');
+  assert.match(badges[2].getAttribute('aria-label'), /current turn/);
+  assert.match(badges[0].getAttribute('aria-label'), /1 of 4 pieces home/);
+  assert.match(badges[1].getAttribute('aria-label'), /you/);
+  assert.equal(descendants(badges[1], 'badge-you').length, 1);
+  const name = descendants(badges[0], 'badge-name')[0];
+  assert.equal(name.textContent, '<img src=x>');
+  assert.equal(name.innerHTML, '');
+  assert.equal(JSON.stringify(state), original);
+  assert.deepEqual(browser.sent, []);
+
+  state.phase = 'finished';
+  state.winner = 'red';
+  browser.api.renderFinished();
+  assert.equal(descendants(browser.get('finishedPlayerBadges'), 'turn-crown').length, 0);
+  assert.equal(descendants(browser.get('finishedPlayerBadges').children[0], 'is-home').length, 1);
+  browser.api.setState(state, 'spectator');
+  browser.api.renderPlayerBadges('finishedPlayerBadges');
+  assert.equal(descendants(browser.get('finishedPlayerBadges'), 'badge-you').length, 0);
+});
+
+function captureStates() {
+  const room = table(2, 'quick-clash');
+  const before = room.host.state;
+  before.tokens = { red: [7, 0, 0, 0], green: [48, 0, 0, 0] };
+  const after = structuredClone(before);
+  after.tokens.red[0] = 9;
+  after.tokens.green[0] = 0;
+  after.lastCapture = { by: 'red', victim: 'green', tokenIdx: 0, pathIdx: 8 };
+  return { before, after, sessionId: room.host.sessionId };
+}
+
+test('fresh captures show a non-blocking poof/bubble once, do not extend on rebroadcast, and leave moves unchanged', () => {
+  const browser = client();
+  const { before, after, sessionId } = captureStates();
+  browser.api.setState(before, sessionId);
+  const original = JSON.stringify(after);
+  browser.receive('state', after);
+  assert.equal(browser.get('captureBanner').style.display, 'flex');
+  assert.match(browser.get('captureMessage').textContent, /Host sent Guest 1's piece back to base/);
+  assert.match(browser.get('captureAnnouncement').textContent, /^Gotcha! Host sent Guest 1's piece back to base/);
+  assert.equal(browser.get('diceBtn').disabled, false);
+  assert.equal(browser.api.captureActive, true);
+  browser.frame();
+  assert.ok(browser.texts.includes('Gotcha!'));
+  const bubble = browser.textCalls.find(call => call.text === 'Gotcha!');
+  assert.ok(bubble.args.every(coordinate => coordinate > 0 && coordinate < 400));
+  browser.tick(1100);
+  browser.receive('state', structuredClone(after));
+  browser.texts.length = 0;
+  browser.frame();
+  assert.ok(browser.texts.includes('Gotcha!'), 'the bubble stays readable well after the initial poof');
+  assert.equal(browser.api.captureActive, true);
+  browser.texts.length = 0;
+  browser.frame(400);
+  assert.equal(browser.api.captureActive, false);
+  assert.ok(!browser.texts.includes('Gotcha!'));
+  assert.equal(browser.get('captureBanner').style.display, 'flex', 'the named banner remains after the bubble fades');
+  browser.tick(1500);
+  assert.equal(browser.get('captureBanner').style.display, 'none');
+  assert.equal(JSON.stringify(after), original);
+  assert.deepEqual(browser.sent, []);
+
+  const nextApproach = structuredClone(before);
+  browser.receive('state', nextApproach);
+  browser.receive('state', structuredClone(after));
+  assert.equal(browser.get('captureBanner').style.display, 'flex', 'another capture on the same square still celebrates');
+  browser.receive('state', { phase: 'idle' });
+  assert.equal(browser.get('captureBanner').style.display, 'none');
+  assert.equal(browser.get('captureMessage').textContent, '');
+  assert.equal(browser.get('captureAnnouncement').textContent, '');
+  assert.equal(browser.api.captureActive, false);
+});
+
+test('initial snapshots do not replay captures; reduced motion keeps the readable announcement without canvas effects', () => {
+  const { before, after, sessionId } = captureStates();
+  const reconnect = client();
+  reconnect.receive('state', structuredClone(after));
+  assert.equal(reconnect.api.captureActive, false);
+  assert.notEqual(reconnect.get('captureBanner').style.display, 'flex');
+  const reduced = client({ reducedMotion: true });
+  reduced.api.setState(before, sessionId);
+  reduced.receive('state', after);
+  assert.equal(reduced.get('captureBanner').style.display, 'flex');
+  assert.match(reduced.get('captureAnnouncement').textContent, /Gotcha!/);
+  assert.equal(reduced.api.captureActive, false);
+  reduced.frame();
+  assert.ok(!reduced.texts.includes('Gotcha!'));
+  reduced.tick(2000);
+  assert.equal(reduced.get('captureBanner').style.display, 'flex');
+  reduced.tick(1000);
+  assert.equal(reduced.get('captureBanner').style.display, 'none');
 });

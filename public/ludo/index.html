@@ -96,14 +96,36 @@ button:active { transform: scale(0.95); }
 .mode-help { margin: 8px 0; color: #75656e; font-size: .76rem; line-height: 1.5; }
 .mode-summary { margin: 8px 0; padding: 9px 12px; border-radius: 11px; background: #fff; border: 1px solid #eadde1; font-size: .72rem; line-height: 1.5; }
 .mode-summary strong { display: block; color: #a43959; font-size: .83rem; margin-bottom: 3px; }
+.player-badges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0; text-align: left; }
+.player-badge { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px; border: 1px solid var(--player-light); border-radius: 12px; background: linear-gradient(120deg, #fff 45%, var(--player-light)); }
+.player-badge.is-current { border-color: var(--player-color); box-shadow: 0 0 0 1px var(--player-color), 0 2px 8px rgba(0,0,0,.06); }
+.player-avatar { position: relative; display: grid; place-items: center; flex: 0 0 32px; height: 32px; border: 2px solid var(--player-color); border-radius: 50%; background: #fff; font-size: 1.15rem; }
+.player-badge.is-offline .player-avatar { filter: grayscale(1); }
+.turn-crown { position: absolute; top: -11px; right: -5px; font-size: .8rem; line-height: 1; }
+.player-badge-body { min-width: 0; flex: 1; }
+.player-badge-name { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 1.4; }
+.badge-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .76rem; font-weight: 600; }
+.badge-you { flex: 0 0 auto; padding: 1px 4px; border-radius: 5px; background: #fff; color: #75656e; font-size: .56rem; }
+.home-progress { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+.home-dots { display: flex; gap: 3px; }
+.home-dot { width: 7px; height: 7px; border: 1px solid #9b8b92; border-radius: 50%; background: #fff; }
+.home-dot.is-home { border-color: var(--player-color); background: var(--player-color); }
+.home-count { white-space: nowrap; font-size: .61rem; color: #63565d; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .capture-banner {
-  margin: 6px 0; padding: 10px 14px; border-radius: 10px;
-  background: #c44569; color: #fff; font-weight: 700; font-size: 1rem;
-  animation: capturePulse 0.6s ease-out;
+  align-items: center; justify-content: center; gap: 10px; margin: 6px 0; padding: 9px 12px; border-radius: 12px;
+  border: 1.5px solid #c44569; background: #fffaf1; color: #43352a; font-size: .77rem; line-height: 1.45;
+  animation: capturePulse .3s ease-out; pointer-events: none;
 }
+.capture-banner strong { display: block; font-size: 1rem; color: #a43959; }
+.capture-puff { font-size: 1.6rem; }
 @keyframes capturePulse {
-  0% { transform: scale(1.15); opacity: 0.5; }
-  100% { transform: scale(1); opacity: 1; }
+  0% { transform: translateY(4px) scale(.97); opacity: 0; }
+  65% { transform: translateY(-2px); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capture-banner { animation: none; }
 }
 .commentary-toast {
   margin: 4px auto; padding: 8px 16px; border-radius: 12px;
@@ -207,6 +229,7 @@ button:active { transform: scale(0.95); }
       <div id="turnInfo" class="turn-indicator"></div>
       <div class="turn-timer-bar"><div id="turnTimerInner" class="turn-timer-inner"></div></div>
     </div>
+    <div id="playerBadges" class="player-badges" role="list" aria-label="Players and pieces home"></div>
     <canvas id="board"></canvas>
     <div id="diceArea">
       <button id="diceBtn" class="btn-dice" onclick="rollDice()" disabled>🎲</button>
@@ -224,7 +247,8 @@ button:active { transform: scale(0.95); }
     </div>
     <div id="pickHint" class="pick-hint" style="display:none;">Tap a highlighted token to move</div>
     <div id="noMoveHint" class="pick-hint" style="display:none;">No valid moves — passing...</div>
-    <div id="captureBanner" class="capture-banner" style="display:none;"></div>
+    <div id="captureBanner" class="capture-banner" aria-hidden="true" style="display:none;"><span class="capture-puff">💨</span><div><strong>Gotcha!</strong><span id="captureMessage"></span></div></div>
+    <p id="captureAnnouncement" class="sr-only" role="status" aria-atomic="true"></p>
     <div id="commentaryToast" class="commentary-toast" style="display:none;"></div>
     <div class="emoji-bar" id="emojiBar">
       <button onclick="sendReaction('❤️')">❤️</button>
@@ -262,6 +286,7 @@ button:active { transform: scale(0.95); }
   <!-- FINISHED screen -->
   <div id="screen-finished" class="screen">
     <p id="finishedMode" class="mode-help"></p>
+    <div id="finishedPlayerBadges" class="player-badges" role="list" aria-label="Final pieces home"></div>
     <canvas id="boardFinished"></canvas>
     <div id="winnerMsg" style="margin:16px 0;font-size:1.3rem;font-weight:700;font-family:'Playfair Display',Georgia,serif;color:#c44569;"></div>
     <button class="btn-secondary" onclick="resetAll()">New Game</button>
@@ -278,7 +303,11 @@ let state = { phase: 'idle' };
 let mySessionId = localStorage.getItem('ludo_session');
 let selectedToken = -1;
 let captureFlash = null;
-let captureFlashTimer = null;
+let captureFlashFrame = null;
+let captureBannerTimer = null;
+const CAPTURE_EFFECT_DURATION = 1500;
+const CAPTURE_POOF_DURATION = 1000;
+const motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 let soundEnabled = localStorage.getItem('ludo_sound') !== 'off';
 let prevState = null; // track previous state for detecting events
 let diceAnimating = false;
@@ -754,36 +783,74 @@ function drawBoard(ctx, canvasEl) {
   // Confetti
   if (confettiParticles.length > 0) drawConfetti(ctx);
 
-  // Capture flash effect
-  if (captureFlash) {
-    const elapsed = Date.now() - captureFlash.startTime;
-    const duration = 800;
-    if (elapsed < duration) {
-      const progress = elapsed / duration;
-      const alpha = 1 - progress;
-      const expandRadius = cellSize * (0.5 + progress * 1.5);
-      const cx = (captureFlash.col + 0.5) * cellSize;
-      const cy = (captureFlash.row + 0.5) * cellSize;
-      ctx.save();
-      ctx.globalAlpha = alpha * 0.6;
-      ctx.beginPath();
-      ctx.arc(cx, cy, expandRadius, 0, Math.PI * 2);
-      ctx.fillStyle = '#c44569';
-      ctx.fill();
-      // X mark
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 3;
-      const s = cellSize * 0.3;
-      ctx.beginPath(); ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy + s); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx + s, cy - s); ctx.lineTo(cx - s, cy + s); ctx.stroke();
-      ctx.restore();
-    }
-  }
+  drawCapturePoof(ctx);
   ctx.restore();
 
   // Player names — drawn OUTSIDE the rotation context, in screen space
   drawPlayerNames(ctx);
+  // Keep the speech bubble upright in every player's rotated view.
+  drawCaptureBubble(ctx);
+}
+
+function drawCapturePoof(ctx) {
+  if (!captureFlash || motionPreference?.matches) return;
+  const progress = (Date.now() - captureFlash.startTime) / CAPTURE_POOF_DURATION;
+  if (progress >= 1) return;
+  const cx = (captureFlash.col + .5) * cellSize;
+  const cy = (captureFlash.row + .5) * cellSize;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (1 - progress) * 3);
+  ctx.fillStyle = '#fffaf1';
+  ctx.strokeStyle = COLORS[captureFlash.by].fill;
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 6; i++) {
+    const angle = i * Math.PI / 3;
+    const spread = cellSize * (.2 + progress);
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(angle) * spread, cy + Math.sin(angle) * spread, cellSize * (.21 - progress * .1), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawCaptureBubble(ctx) {
+  if (!captureFlash || motionPreference?.matches) return;
+  const progress = (Date.now() - captureFlash.startTime) / CAPTURE_EFFECT_DURATION;
+  if (progress >= 1) return;
+  const size = cellSize * 15;
+  const angle = getBoardRotation();
+  const dx = (captureFlash.col + .5) * cellSize - size / 2;
+  const dy = (captureFlash.row + .5) * cellSize - size / 2;
+  const cx = size / 2 + dx * Math.cos(angle) - dy * Math.sin(angle);
+  const cy = size / 2 + dx * Math.sin(angle) + dy * Math.cos(angle);
+  const width = Math.min(108, size - 16), height = 32;
+  const x = Math.max(8, Math.min(size - width - 8, cx - width / 2));
+  const above = cy > height + cellSize;
+  const y = above ? cy - cellSize * .7 - height : cy + cellSize * .7;
+  const tailX = Math.max(x + 10, Math.min(x + width - 10, cx));
+  const tailY = above ? y + height : y;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (1 - progress) * 5);
+  ctx.fillStyle = '#fffaf1';
+  ctx.strokeStyle = COLORS[captureFlash.by].fill;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(tailX - 5, tailY);
+  ctx.lineTo(cx, cy);
+  ctx.lineTo(tailX + 5, tailY);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#43352a';
+  ctx.font = "bold 15px 'Inter', sans-serif";
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Gotcha!', x + width / 2, y + height / 2);
+  ctx.restore();
 }
 
 function drawBase(ctx, startRow, startCol, color) {
@@ -1038,12 +1105,75 @@ function renderLobby() {
   document.getElementById('lobbyWait').style.display = (isInGame && !isCreator) ? 'block' : 'none';
 }
 
+function renderPlayerBadges(containerId) {
+  const mascots = { red: '🦊', green: '🐸', yellow: '🐥', blue: '🐳' };
+  const badges = state.players.map((player, index) => {
+    const home = (state.tokens?.[player.color] || []).filter(step => step === 57).length;
+    const current = state.phase === 'playing' && index === state.currentPlayerIndex;
+    const you = player.sessionId === mySessionId;
+    const badge = document.createElement('div');
+    badge.className = 'player-badge' + (current ? ' is-current' : '') + (!player.connected ? ' is-offline' : '');
+    badge.style.setProperty('--player-color', COLORS[player.color].fill);
+    badge.style.setProperty('--player-light', COLORS[player.color].light);
+    badge.setAttribute('role', 'listitem');
+    badge.setAttribute('aria-label', `${player.name}${you ? ', you' : ''}, ${player.color}, ${home} of 4 pieces home${current ? ', current turn' : ''}${!player.connected ? ', disconnected' : ''}`);
+    if (current) badge.setAttribute('aria-current', 'true');
+    const avatar = document.createElement('span');
+    avatar.className = 'player-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.textContent = mascots[player.color];
+    if (current) {
+      const crown = document.createElement('span');
+      crown.className = 'turn-crown';
+      crown.textContent = '👑';
+      avatar.appendChild(crown);
+    }
+    const body = document.createElement('div');
+    body.className = 'player-badge-body';
+    const nameRow = document.createElement('div');
+    nameRow.className = 'player-badge-name';
+    const name = document.createElement('span');
+    name.className = 'badge-name';
+    name.textContent = player.name;
+    name.title = player.name;
+    nameRow.appendChild(name);
+    if (you) {
+      const label = document.createElement('span');
+      label.className = 'badge-you';
+      label.textContent = 'You';
+      nameRow.appendChild(label);
+    }
+    const progress = document.createElement('div');
+    progress.className = 'home-progress';
+    const dots = document.createElement('span');
+    dots.className = 'home-dots';
+    dots.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 4; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'home-dot' + (i < home ? ' is-home' : '');
+      dots.appendChild(dot);
+    }
+    const count = document.createElement('span');
+    count.className = 'home-count';
+    count.textContent = `${home}/4 home`;
+    progress.appendChild(dots);
+    progress.appendChild(count);
+    body.appendChild(nameRow);
+    body.appendChild(progress);
+    badge.appendChild(avatar);
+    badge.appendChild(body);
+    return badge;
+  });
+  document.getElementById(containerId).replaceChildren(...badges);
+}
+
 function renderPlaying() {
   const quickClash = state.mode === 'quick-clash';
   document.getElementById('activeModeName').textContent = quickClash ? 'Quick Clash' : 'Classic Ludo';
   document.getElementById('activeModeRules').textContent = quickClash
     ? 'Enter on 1 or 6. Only coloured starts and home lanes are safe. All four home to win.'
     : 'Enter on 6. Stars and coloured starts are safe. All four home to win.';
+  renderPlayerBadges('playerBadges');
   if (!boardCanvas) {
     boardCanvas = document.getElementById('board');
     boardCtx = setupCanvas(boardCanvas);
@@ -1088,22 +1218,6 @@ function renderPlaying() {
       diceDisplay.textContent = '';
     }
     diceDisplay.style.transform = '';
-  }
-
-  // Capture banner — auto-hide after 3 seconds
-  const captureBanner = document.getElementById('captureBanner');
-  if (state.lastCapture) {
-    const attacker = state.players.find(p => p.color === state.lastCapture.by);
-    const victim = state.players.find(p => p.color === state.lastCapture.victim);
-    captureBanner.innerHTML = `💥 ${escHtml(attacker?.name || state.lastCapture.by)} captured ${escHtml(victim?.name || state.lastCapture.victim)}!`;
-    captureBanner.style.display = 'block';
-    captureBanner.style.background = COLORS[state.lastCapture.by]?.fill || '#c44569';
-    if (window._captureBannerTimer) clearTimeout(window._captureBannerTimer);
-    window._captureBannerTimer = setTimeout(() => {
-      captureBanner.style.display = 'none';
-    }, 3000);
-  } else {
-    captureBanner.style.display = 'none';
   }
 
   // Commentary toast — delay if dice is animating so it doesn't spoil the roll
@@ -1162,6 +1276,7 @@ function renderPlaying() {
 
 function renderFinished() {
   document.getElementById('finishedMode').textContent = state.mode === 'quick-clash' ? 'Quick Clash' : 'Classic Ludo';
+  renderPlayerBadges('finishedPlayerBadges');
   if (!finishedCanvas) {
     finishedCanvas = document.getElementById('boardFinished');
     finishedCtx = setupCanvas(finishedCanvas);
@@ -1326,17 +1441,60 @@ function escHtml(s) {
   return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
-// Capture flash animation loop
+function isNewCapture(previous, next) {
+  if (previous.phase !== 'playing' || next.phase !== 'playing' || !next.lastCapture) return false;
+  const { victim, tokenIdx } = next.lastCapture;
+  // Metadata may repeat; the victim's actual return to base identifies a fresh capture.
+  return previous.tokens?.[victim]?.[tokenIdx] > 0 && next.tokens?.[victim]?.[tokenIdx] === 0;
+}
+
+function clearCaptureEffects() {
+  if (captureFlashFrame !== null) cancelAnimationFrame(captureFlashFrame);
+  if (captureBannerTimer !== null) clearTimeout(captureBannerTimer);
+  captureFlashFrame = null;
+  captureBannerTimer = null;
+  captureFlash = null;
+  document.getElementById('captureBanner').style.display = 'none';
+  document.getElementById('captureMessage').textContent = '';
+  document.getElementById('captureAnnouncement').textContent = '';
+}
+
+function showCaptureEffect(capture) {
+  clearCaptureEffects();
+  const attacker = state.players.find(player => player.color === capture.by);
+  const victim = state.players.find(player => player.color === capture.victim);
+  const banner = document.getElementById('captureBanner');
+  document.getElementById('captureMessage').textContent = `${attacker?.name || capture.by} sent ${victim?.name || capture.victim}'s piece back to base.`;
+  banner.style.borderColor = COLORS[capture.by].fill;
+  banner.style.animation = 'none';
+  banner.style.display = 'flex';
+  banner.offsetWidth;
+  banner.style.animation = '';
+  document.getElementById('captureAnnouncement').textContent = 'Gotcha! ' + document.getElementById('captureMessage').textContent;
+  captureBannerTimer = setTimeout(() => {
+    banner.style.display = 'none';
+    document.getElementById('captureMessage').textContent = '';
+    document.getElementById('captureAnnouncement').textContent = '';
+    captureBannerTimer = null;
+  }, 3000);
+  const pathCell = PATH[capture.pathIdx];
+  if (pathCell && !motionPreference?.matches) {
+    captureFlash = { row: pathCell[0], col: pathCell[1], by: capture.by, startTime: Date.now() };
+    captureFlashFrame = requestAnimationFrame(animateCaptureFlash);
+  }
+}
+
 function animateCaptureFlash() {
+  captureFlashFrame = null;
   if (!captureFlash) return;
-  if (Date.now() - captureFlash.startTime > 800) {
+  if (state.phase !== 'playing' || motionPreference?.matches || Date.now() - captureFlash.startTime >= CAPTURE_EFFECT_DURATION) {
     captureFlash = null;
     // Redraw without flash
     if (state.phase === 'playing' && boardCtx) drawBoard(boardCtx, boardCanvas);
     return;
   }
   if (state.phase === 'playing' && boardCtx) drawBoard(boardCtx, boardCanvas);
-  requestAnimationFrame(animateCaptureFlash);
+  captureFlashFrame = requestAnimationFrame(animateCaptureFlash);
 }
 
 // Socket events
@@ -1344,19 +1502,12 @@ socket.on('state', (s) => {
   const prev = state;
   const myIdx = s.players ? s.players.findIndex(p => p.sessionId === mySessionId) : -1;
   const myColor = myIdx >= 0 ? s.players[myIdx].color : null;
+  const newCapture = isNewCapture(prev, s);
 
   // --- Detect events and play sounds/haptics ---
 
   // Capture happened
-  if (s.lastCapture && (!prev.lastCapture ||
-      s.lastCapture.pathIdx !== prev.lastCapture?.pathIdx ||
-      s.lastCapture.by !== prev.lastCapture?.by)) {
-    const pathCell = PATH[s.lastCapture.pathIdx];
-    if (pathCell) {
-      captureFlash = { row: pathCell[0], col: pathCell[1], color: s.lastCapture.victim, startTime: Date.now() };
-      if (captureFlashTimer) clearTimeout(captureFlashTimer);
-      requestAnimationFrame(animateCaptureFlash);
-    }
+  if (newCapture) {
     sfxCapture();
     hapticHeavy();
   }
@@ -1419,8 +1570,10 @@ socket.on('state', (s) => {
     }
   }
 
+  if (s.phase !== 'playing') clearCaptureEffects();
   state = s;
   render();
+  if (newCapture) showCaptureEffect(s.lastCapture);
 });
 
 socket.on('session', (id) => {

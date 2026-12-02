@@ -43,7 +43,7 @@ For browser validation, use a disposable server and isolated browser sessions ra
   | yellow | `#F9A825` | `#FFF9C4` | `#F57F17` |
   | blue | `#1976D2` | `#BBDEFB` | `#0D47A1` |
 - Center HOME triangles use `COLORS[x].fill` dynamically — auto-updates with color changes
-- Capture banner background uses `COLORS[capturer].fill`
+- Capture banner and poof outlines use `COLORS[capturer].fill`; the cream banner keeps dark text readable for every player colour.
 - **Design note on color choices**: These are Material Design primary colors chosen for maximum distinguishability on both OLED and LCD screens. The romantic theme colors (Rose/Gold/Teal/Indigo) were visually appealing but Gold and Teal were hard to distinguish on some mobile screens, and the "display name" abstraction (red key -> "Rose" label) created confusion when the base color didn't match the token color. Standard RGBY removes that mismatch entirely — the COLORS object key IS the color you see.
 
 ## Client: `public/ludo/index.html` (~1296 lines)
@@ -53,8 +53,8 @@ Single file containing all HTML, CSS, and JavaScript.
 ### Screens (CSS class `.screen`, toggled via `.active`)
 1. **`screen-idle`** — No game running. Shows "Create Game" button with name input.
 2. **`screen-lobby`** — Game created, waiting for players. Shows player list with color dots, join form, host-only mode choice with 2-4 connected players, shared selection summary, and start button (creator only, 2+ connected players required).
-3. **`screen-playing`** — Active game. Mode/rules summary, Canvas board, dice button, turn indicator, pick/no-move hints, capture banner, turn timer bar, emoji reaction bar, chat panel, exit/end game buttons. Debug panel exists in HTML but is hidden (activation code commented out).
-4. **`screen-finished`** — Game over. Shows final board state, winner message, and "New Game" button.
+3. **`screen-playing`** — Active game. Mode/rules summary, player badges/home-progress dots, Canvas board, dice button, turn indicator, pick/no-move hints, capture banner, turn timer bar, emoji reaction bar, chat panel, exit/end game buttons. Debug panel exists in HTML but is hidden (activation code commented out).
+4. **`screen-finished`** — Game over. Shows final home-progress badges, board state, winner message, and "New Game" button.
 
 ### Board Geometry (15×15 grid, Canvas)
 - Common path: 52 cells, `PATH[0]` = (13,6), goes clockwise
@@ -73,6 +73,12 @@ Single file containing all HTML, CSS, and JavaScript.
 - Tokens at same position fan out: offset by index, scaled down when stacked
 - Movable tokens get a pulsing golden glow highlight
 - Finished tokens (step 57) shown in center HOME area
+
+### Player Badges and Home Progress
+- Compact two-column cards above the playing and finished boards retain the standard RGBY colours. Each colour has a fixed decorative mascot (fox, frog, chick, whale); no photo/identity guessing, avatar setup, new assets, or server fields are needed.
+- The current player's card has a coloured outline and tiny crown; your own card has a separate "You" label. Finished boards have no turn crown. Spectators see the same players/progress without a "You" label.
+- Four dots fill **only for tokens at step 57**, accompanied by a numeric `N/4 home` label and accessible card description. Base pieces and pieces in the home lane are not finished; winning by another player's departure does not fabricate four completed pieces.
+- Names use `textContent`, with truncation and the full name in `title`. Badges are informational, not new controls, and never write game state or emit actions.
 
 ### Dice Roll Animation
 - Dice icon shows a brief CSS tumble animation before revealing the result
@@ -327,15 +333,17 @@ COMMENTARY_COOLDOWN = 2             // minimum turns between non-forced comments
 - Capture banners still visible
 - Can join the next game after reset
 
-### Capture Banner
-- Shows "💥 [attacker] captured [victim]!" with attacker's color background
-- Auto-hides after 3 seconds (client-side timer)
-- **Server clears `game.lastCapture = null` immediately after `broadcastState()` in `nextTurn()`** — this ensures the capture info is broadcast exactly once, then all subsequent state broadcasts have `lastCapture: null`
-- Client checks `state.lastCapture` on every state update: non-null shows banner, null hides it
+### Playful Capture Feedback
+- A fresh capture shows a cream "Gotcha!" bubble for 1.5 seconds (holding clearly before its final 300ms fade), a 1-second outlined poof, and a named banner for 3 seconds. These are cosmetic: no blocking overlay, delayed turn, disabled dice, or changes to captures/extra turns.
+- The poof is drawn inside the board rotation; the bubble is drawn in screen coordinates **after restoring the rotation**, so it stays upright for all four player views and clamps away from the board edges.
+- `isNewCapture(previous, next)` requires an actual victim-token transition from a positive step to base while playing. Comparing only attacker/path metadata can miss consecutive captures on the same square, replay initial snapshots, or restart effects on repeated broadcasts.
+- The server's existing transient-state clearing remains unchanged. The client starts a celebration once per fresh capture, lets the banner finish its 3 seconds even if the next state clears `lastCapture`, and cancels its own frame/timer on reset or finish.
+- `prefers-reduced-motion` suppresses the new Canvas poof/bubble and banner entrance animation, including a preference change mid-effect. The readable named banner and persistent, visually hidden `role="status"` announcement still work; no new sound or haptic effect is added. When previewing, check the animation toggle before changing durations: disabled motion intentionally shows only the named banner.
+- `npm run ludo:test` also covers exact home counting, turn/you/spectator badges, literal player names, capture deduplication and same-square repeats, initial snapshots, reduced motion, cleanup, and absence of state mutation/socket actions. Browser-check Classic/Quick Clash, 2/4-player layouts at 320px and 390px, every board rotation, and rolling during a celebration. Use disposable fixtures, never alter an active preview game to create screenshots.
 
 **Design note — why clear AFTER broadcast, not before**: See "State Lifecycle — When to Clear Transient Fields" section below for the full pattern table.
 
-**Design note — why not clear on client side only**: The server is the source of truth — if the server keeps sending stale data, every new client connection (spectators, reconnects) would also see the ghost banner. Fixing at the source is cleaner.
+**Design note — why not clear on client side only**: Client deduplication is a defensive rendering boundary, not a substitute for clearing authoritative transient fields. The server must still keep stale capture metadata out of later updates and reconnect snapshots.
 
 ### Logging
 - All server events logged with `[LUDO HH:MM:SS.mmm]` prefix
