@@ -36,6 +36,9 @@ app.use('/rida-studio/api', ridaStudioRouter.createRouter());
 const photoStudioRouter = require('./lib/photoStudio/router');
 app.use('/photo-studio/api', photoStudioRouter.createRouter());
 
+// Private two-player photo-card tables are isolated from the older game namespaces.
+require('./lib/photoCabo/rooms').attach(io.of('/photo-cabo'));
+
 // ============================================================
 // LUDO GAME SERVER (Socket.IO namespace: /ludo)
 // ============================================================

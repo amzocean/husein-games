@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff5f2">
+  <title>Photo Cabo &middot; H &hearts; F</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Photo Cabo home"><span class="brand-mark" aria-hidden="true">&hearts;</span><span>Photo <strong>Cabo</strong></span></a>
+    <nav aria-label="Game controls">
+      <button id="sound" class="icon-button" aria-label="Turn sound on" aria-pressed="false">Sound off</button>
+      <button id="help" class="icon-button">How to play</button>
+      <a href="/" class="home-link" aria-label="Back to the game room">Game room</a>
+    </nav>
+  </header>
+  <p id="connection" class="connection" role="status">Finding your little table...</p>
+  <p id="notice" class="notice" role="status" hidden></p>
+
+  <main>
+    <section id="welcome" class="welcome">
+      <div class="hero-art" aria-hidden="true">
+        <div class="hero-back one"></div><div class="hero-back two"></div>
+        <div class="hero-photo"><img src="/tiles/photos/photo-62.jpg" alt="" decoding="async"><b>7</b><span>PEEK</span></div>
+        <span class="hero-spark first">&hearts;</span><span class="hero-spark second">+</span>
+      </div>
+      <p class="eyebrow">Two players. Your pictures. A little mischief.</p>
+      <h1>Small numbers.<br>Big poker faces.</h1>
+      <p class="intro">Remember your cards, sneak a peek, and swap a little trouble. Your favourite photos are the cards.</p>
+      <form id="room-form" class="room-form">
+        <label for="name">Your name</label>
+        <input id="name" name="name" maxlength="24" autocomplete="nickname" placeholder="What should we call you?" required>
+        <button id="create" type="submit" value="create" class="button primary">Make our table <span aria-hidden="true">&hearts;</span></button>
+        <div class="or"><span>or pull up a chair</span></div>
+        <label for="code">Your partner's room code</label>
+        <div class="join-row"><input id="code" name="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDEF"><button id="join" type="submit" value="join" class="button secondary">Join</button></div>
+        <button id="resume" type="button" class="button text-button" hidden>Return to my table</button>
+      </form>
+      <div class="welcome-notes"><span>Private room</span><span>Just the two of you</span><span>Lowest score wins</span></div>
+    </section>
+
+    <section id="lobby" class="lobby" hidden></section>
+    <section id="game" class="game" aria-label="Photo Cabo table" hidden>
+      <div id="game-meta" class="game-meta"></div>
+      <div id="scores" class="scores"></div>
+      <div id="last-event" class="last-event" aria-live="polite"></div>
+      <section class="hand-section opponent-section" aria-label="Your partner's cards"><div id="opponent-label" class="hand-label"></div><div id="opponent-hand" class="hand"></div></section>
+      <section class="middle" aria-label="Card piles and current move"><div id="piles" class="piles"></div><div id="prompt" class="prompt" aria-live="polite"></div></section>
+      <section class="hand-section own-section" aria-label="Your cards"><div id="own-label" class="hand-label"></div><div id="own-hand" class="hand"></div></section>
+      <div id="actions" class="actions"></div>
+      <section id="results" class="results" hidden></section>
+      <p class="table-footer">Your photos, your poker face. <button id="leave-game" class="text-button">Leave table</button></p>
+    </section>
+  </main>
+
+  <dialog id="rules" class="dialog rules-dialog" aria-labelledby="rules-title">
+    <button class="close-dialog" data-close="rules" aria-label="Close rules">X</button>
+    <p class="eyebrow">A tiny guide to a sneaky little game</p><h2 id="rules-title">Let's play Photo Cabo</h2>
+    <div class="rule-step"><b>1</b><div><h3>Peek. Remember. Tuck away.</h3><p>You each get four face-down cards. Look at any two of your own, then hide them. Remember the photos <em>and</em> their numbers.</p></div></div>
+    <div class="rule-step"><b>2</b><div><h3>Make your hand a little smaller.</h3><p>Draw a mystery card or take the visible discard. Exchange it for one of yours, or a group you think shares one number. A mystery draw can instead be discarded, with an optional power.</p></div></div>
+    <div class="powers"><div><b>7 &middot; 8</b><strong>Peek</strong><span>Look at one of yours.</span></div><div><b>9 &middot; 10</b><strong>Spy</strong><span>Look at one of theirs.</span></div><div><b>11 &middot; 12</b><strong>Swap</strong><span>Blindly trade two cards.</span></div></div>
+    <div class="rule-step"><b>3</b><div><h3>Feeling confident? Call Cabo.</h3><p>Call before drawing. Your partner gets one last turn, then you both reveal. If your hand is lowest or tied lowest, you score zero. Otherwise you score your hand plus a 10-point penalty.</p></div></div>
+    <details><summary>The little details</summary>
+      <ul class="rule-details">
+        <li>Lowest total wins. The match ends when someone's total goes above 100. Tied totals use the last round's points; a remaining tie is shared.</li>
+        <li>Exactly 100 drops to 50, once per player per match.</li>
+        <li>A successful group exchange replaces all matching cards with just one. If they do not all match, keep them face up and add your drawn card. Trying three or more also adds one unseen penalty card, if available.</li>
+        <li>A card taken from the discard must enter your hand face up. Its power cannot be activated. Other face-up cards stay face up, even if swapped.</li>
+        <li>Two 12s and two 13s, and nothing else, make a Moonshot: you score zero and your partner scores 50.</li>
+        <li>An empty draw pile ends the round after the current move. The lowest round score starts the next round; tied round scores pass the start to the other player.</li>
+        <li>The 52-card deck has two zeros, two 13s, and four of each number from 1 to 12. Each number keeps the same photo for the entire match.</li>
+        <li>Private peeks are yours alone. A disconnected player has 15 minutes to return in the original browser; play pauses while they are away.</li>
+      </ul>
+    </details>
+    <p class="fine-print">A personal photo-card game using standard Cabo mechanics, with original design and your existing photos. Not affiliated with the publisher.</p>
+    <button class="button primary" data-close="rules">Got it. Let's be sneaky.</button>
+  </dialog>
+
+  <dialog id="confirm" class="dialog confirm-dialog" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2><p id="confirm-copy"></p>
+    <div class="confirm-actions"><button id="confirm-no" class="button secondary">Not yet</button><button id="confirm-yes" class="button primary">Yes</button></div>
+  </dialog>
+  <div id="celebration" class="celebration" aria-hidden="true"></div>
+</body>
+</html>
