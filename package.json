@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "ludo:test": "node --test tools/ludo.test.js",
     "photo-cabo:test": "node --test tools/photo-cabo.test.js",
     "rida-studio:local": "pwsh -NoProfile -File tools/start-rida-local.ps1",
     "rida-studio:selftest": "node lib/ridaStudio/selftest.js",

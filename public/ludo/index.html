@@ -84,6 +84,18 @@ button:active { transform: scale(0.95); }
 #diceDisplay { font-size: 2.2rem; min-width: 50px; }
 .pick-hint { font-size: 0.85rem; color: #b8860b; margin-top: 4px; font-weight: 400; }
 .disconnected { opacity: 0.5; }
+.mode-options { margin: 14px 0 8px; padding: 14px; border: 1px solid #ead3dc; border-radius: 14px; background: #fff; text-align: left; }
+.mode-options fieldset { border: 0; min-width: 0; }
+.mode-options legend { font-weight: 600; font-size: .9rem; margin-bottom: 10px; }
+.mode-option { display: flex; align-items: flex-start; gap: 10px; padding: 11px; margin: 7px 0; border: 1px solid #eadde1; border-radius: 11px; cursor: pointer; }
+.mode-option:has(input:checked) { border-color: #b98599; background: #fff5f8; }
+.mode-option input { margin-top: 3px; accent-color: #c44569; }
+.mode-option strong, .mode-option small { display: block; }
+.mode-option small { margin-top: 4px; font-size: .76rem; line-height: 1.5; font-weight: 400; color: #75656e; }
+.mode-options fieldset:disabled .mode-option { cursor: default; }
+.mode-help { margin: 8px 0; color: #75656e; font-size: .76rem; line-height: 1.5; }
+.mode-summary { margin: 8px 0; padding: 9px 12px; border-radius: 11px; background: #fff; border: 1px solid #eadde1; font-size: .72rem; line-height: 1.5; }
+.mode-summary strong { display: block; color: #a43959; font-size: .83rem; margin-bottom: 3px; }
 .capture-banner {
   margin: 6px 0; padding: 10px 14px; border-radius: 10px;
   background: #c44569; color: #fff; font-weight: 700; font-size: 1rem;
@@ -168,8 +180,17 @@ button:active { transform: scale(0.95); }
       <br>
       <button class="btn-primary" onclick="joinGame()">Join Game</button>
     </div>
+    <div id="lobbyModes" class="mode-options" style="display:none;">
+      <fieldset id="modeChoices">
+        <legend>Just the two of you?</legend>
+        <label class="mode-option"><input id="modeClassic" type="radio" name="ludoMode" value="classic" onchange="setGameMode(this.value)" checked><span><strong>Classic</strong><small>The usual rules: enter on 6, with safe stars.</small></span></label>
+        <label class="mode-option"><input id="modeQuickClash" type="radio" name="ludoMode" value="quick-clash" onchange="setGameMode(this.value)"><span><strong>Quick Clash</strong><small>One piece starts out. Enter on 1 or 6. Only coloured starts and home lanes are safe.</small></span></label>
+      </fieldset>
+      <p class="mode-help">The host chooses. Both modes use one die and four pieces each.</p>
+    </div>
+    <p id="lobbyModeSummary" class="mode-help" role="status"></p>
     <div id="lobbyStart" style="display:none;">
-      <button class="btn-primary" onclick="startGame()">Start Game</button>
+      <button id="lobbyStartButton" class="btn-primary" onclick="startGame()">Start Classic</button>
     </div>
     <div id="lobbyReset" style="display:none;">
       <button class="btn-secondary" onclick="resetLobby()" style="margin-top:8px;background:#e74c3c;color:#fff;">Reset Lobby</button>
@@ -181,6 +202,7 @@ button:active { transform: scale(0.95); }
 
   <!-- PLAYING screen -->
   <div id="screen-playing" class="screen">
+    <div class="mode-summary"><strong id="activeModeName"></strong><span id="activeModeRules"></span></div>
     <div class="status-bar">
       <div id="turnInfo" class="turn-indicator"></div>
       <div class="turn-timer-bar"><div id="turnTimerInner" class="turn-timer-inner"></div></div>
@@ -239,6 +261,7 @@ button:active { transform: scale(0.95); }
 
   <!-- FINISHED screen -->
   <div id="screen-finished" class="screen">
+    <p id="finishedMode" class="mode-help"></p>
     <canvas id="boardFinished"></canvas>
     <div id="winnerMsg" style="margin:16px 0;font-size:1.3rem;font-weight:700;font-family:'Playfair Display',Georgia,serif;color:#c44569;"></div>
     <button class="btn-secondary" onclick="resetAll()">New Game</button>
@@ -652,7 +675,7 @@ function drawBoard(ctx, canvasEl) {
     else if (i === 39) color = COLORS.blue;
 
     // Safe squares (stars)
-    const isSafe = SAFE_SQUARES.includes(i);
+    const isSafe = state.mode !== 'quick-clash' && SAFE_SQUARES.includes(i);
 
     drawCell(ctx, r, c, color, isSafe && !color);
   }
@@ -942,7 +965,10 @@ function getValidTokenIndices() {
   const valid = [];
   for (let i = 0; i < 4; i++) {
     if (steps[i] === 57) continue;
-    if (steps[i] === 0) { if (state.diceValue === 6) valid.push(i); continue; }
+    if (steps[i] === 0) {
+      if (state.diceValue === 6 || (state.mode === 'quick-clash' && state.diceValue === 1)) valid.push(i);
+      continue;
+    }
     if (steps[i] + state.diceValue <= 57) valid.push(i);
   }
   return valid;
@@ -995,14 +1021,29 @@ function renderLobby() {
 
   const isInGame = state.players.some(p => p.sessionId === mySessionId);
   const isCreator = state.players[0] && state.players[0].sessionId === mySessionId;
+  const connectedCount = state.players.filter(p => p.connected).length;
+  const quickClash = state.mode === 'quick-clash';
 
   document.getElementById('lobbyJoin').style.display = (!isInGame && state.players.length < 4) ? 'block' : 'none';
-  document.getElementById('lobbyStart').style.display = (isCreator && state.players.length >= 2) ? 'block' : 'none';
+  document.getElementById('lobbyStart').style.display = (isCreator && connectedCount >= 2) ? 'block' : 'none';
+  document.getElementById('lobbyModes').style.display = connectedCount === 2 ? 'block' : 'none';
+  document.getElementById('modeChoices').disabled = !isCreator;
+  document.getElementById('modeClassic').checked = !quickClash;
+  document.getElementById('modeQuickClash').checked = quickClash;
+  document.getElementById('lobbyModeSummary').textContent = quickClash
+    ? 'Quick Clash selected: more chasing, fewer hiding places. Get all four pieces home to win.'
+    : 'Classic selected.' + (connectedCount === 2 ? ' The host can switch to Quick Clash.' : ' Quick Clash is available with exactly two connected players.');
+  document.getElementById('lobbyStartButton').textContent = quickClash ? 'Start Quick Clash' : 'Start Classic';
   document.getElementById('lobbyReset').style.display = isCreator ? 'block' : 'none';
   document.getElementById('lobbyWait').style.display = (isInGame && !isCreator) ? 'block' : 'none';
 }
 
 function renderPlaying() {
+  const quickClash = state.mode === 'quick-clash';
+  document.getElementById('activeModeName').textContent = quickClash ? 'Quick Clash' : 'Classic Ludo';
+  document.getElementById('activeModeRules').textContent = quickClash
+    ? 'Enter on 1 or 6. Only coloured starts and home lanes are safe. All four home to win.'
+    : 'Enter on 6. Stars and coloured starts are safe. All four home to win.';
   if (!boardCanvas) {
     boardCanvas = document.getElementById('board');
     boardCtx = setupCanvas(boardCanvas);
@@ -1120,6 +1161,7 @@ function renderPlaying() {
 }
 
 function renderFinished() {
+  document.getElementById('finishedMode').textContent = state.mode === 'quick-clash' ? 'Quick Clash' : 'Classic Ludo';
   if (!finishedCanvas) {
     finishedCanvas = document.getElementById('boardFinished');
     finishedCtx = setupCanvas(finishedCanvas);
@@ -1212,6 +1254,10 @@ function joinGame() {
 
 function startGame() {
   socket.emit('start', mySessionId);
+}
+
+function setGameMode(mode) {
+  socket.emit('set_mode', { sessionId: mySessionId, mode });
 }
 
 function rollDice() {

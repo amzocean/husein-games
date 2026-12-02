@@ -7,6 +7,31 @@
 ## Overview
 Classic Ludo board game ("H&F Ludo"), 2-4 players, real-time multiplayer via Socket.IO. Mobile-optimized with Canvas rendering, sound effects, haptic feedback, spectator mode, exit/end game controls, dice roll animation, token step-by-step animation, confetti on win, emoji reactions, turn timer countdown, in-game chat, per-player board rotation, live commentary toasts, and player nudge system.
 
+## Two-Player Quick Clash
+
+The host can choose **Classic** or **Quick Clash** in the lobby when exactly two players are connected. Both players see the selection before the host starts. Classic remains the default; three- and four-player games are always Classic.
+
+| Rule | Classic | Quick Clash |
+|------|---------|-------------|
+| Starting pieces | All four in base | One on your coloured start, three in base |
+| Enter from base | Roll 6 | Roll 1 or 6 |
+| Safe common-path cells | Four coloured starts and four neutral stars | Only the four coloured starts |
+| Home lanes | Safe | Safe |
+| Extra turns | Six, capture, or reaching home | Unchanged; entering on 1 alone gives **no** bonus |
+| Finish and win | Exact roll; all four pieces home | Unchanged |
+
+This is a custom house mode, not an official Ludo ruleset. It addresses slow two-player openings and excessive hiding without adding a second die, a second colour per player, new capture requirements, or a different win condition. More captures are the design goal, not a proven balance claim. Colour assignment, per-player dice bags, mercy sixes, timers, reconnection, and the existing dice-picker behaviour are unchanged.
+
+**Lobby and reconnect behaviour:** `game.mode` is shared authoritative state. `set_mode` validates both the host's session and current socket; Quick Clash requires exactly two connected players. Joining, disconnecting, rejoining, and lobby-seat expiry normalize the selection back to Classic whenever the connected count is no longer two. After a temporary two-player lobby disconnect, the host must select Quick Clash again. The server rechecks the count at start and removes disconnected lobby seats as before. Once playing, the mode is locked and survives reconnects; a Classic game losing its third player does not become Quick Clash.
+
+**Implementation invariants:** `canLeaveBase()` is used by both `canMoveToken()` and `moveToken()`, so every existing move path uses the same entry rules. Entering on either face places a token at step 1. `checkCapture()` selects the mode's safe indices: Quick Clash protects `[0, 13, 26, 39]`. Home lanes never enter the common-path capture check. The client mirrors base-entry eligibility for highlights/taps and removes the four neutral star drawings in Quick Clash; do not make those cells capturable while leaving safe-star markings on the board. Both playing and finished screens retain the mode label and matching board.
+
+### Quick Clash Validation
+
+Run `npm run ludo:test`. `tools/ludo.test.js` runs the actual Ludo server section and inline client in isolated VMs with fake sockets, timers, and Canvas. It covers host-only selection, roster/reconnect/expiry races, the legacy scalar `start` request, Classic with 2/3/4 players, client/server move parity, all safe-square changes, home protection, exact finish, and all **five** completion paths for entry, captures, bonuses, and wins.
+
+For browser validation, use a disposable server and isolated browser sessions rather than changing another running game's state. Check both players see the host's choice, a third join resets Classic, a two-player Classic game still starts normally, Quick Clash starts with one piece out each, base pieces highlight and move on 1 without a bonus, former neutral stars are unmarked and capturable, and reconnects retain the active mode. Check the lobby, board, and controls on a narrow phone viewport.
+
 ## Visual Theme
 - **Romantic blush** — background `#fff5f5`, white cards with rose-tinted borders
 - **Fonts**: Playfair Display (heading) + Inter (body), matching the landing page
@@ -27,15 +52,15 @@ Single file containing all HTML, CSS, and JavaScript.
 
 ### Screens (CSS class `.screen`, toggled via `.active`)
 1. **`screen-idle`** — No game running. Shows "Create Game" button with name input.
-2. **`screen-lobby`** — Game created, waiting for players. Shows player list with color dots, join form, and start button (creator only, 2+ players required).
-3. **`screen-playing`** — Active game. Canvas board, dice button, turn indicator, pick/no-move hints, capture banner, turn timer bar, emoji reaction bar, chat panel, exit/end game buttons. Debug panel exists in HTML but is hidden (activation code commented out).
+2. **`screen-lobby`** — Game created, waiting for players. Shows player list with color dots, join form, host-only mode choice with exactly two connected players, shared selection summary, and start button (creator only, 2+ connected players required).
+3. **`screen-playing`** — Active game. Mode/rules summary, Canvas board, dice button, turn indicator, pick/no-move hints, capture banner, turn timer bar, emoji reaction bar, chat panel, exit/end game buttons. Debug panel exists in HTML but is hidden (activation code commented out).
 4. **`screen-finished`** — Game over. Shows final board state, winner message, and "New Game" button.
 
 ### Board Geometry (15×15 grid, Canvas)
 - Common path: 52 cells, `PATH[0]` = (13,6), goes clockwise
 - Color start offsets: Red=0, Green=13, Yellow=26, Blue=39
 - Home stretches: 5 cells each leading to center (7,7) — 6 cells including entry
-- Safe squares (star markers): indices 0, 8, 13, 21, 26, 34, 39, 47
+- Classic safe squares: indices 0, 8, 13, 21, 26, 34, 39, 47. Quick Clash: only 0, 13, 26, 39. Coloured starts use their coloured fill; only Classic's four neutral safe cells have star markers.
 - Token steps: 0=base, 1-51=common path, 52-56=home stretch, 57=finished
 - Base positions (4 tokens per color in home quadrant):
   - Red: rows 9-12, cols 0-5 area
@@ -166,6 +191,7 @@ COMMENTARY_COOLDOWN = 2             // minimum turns between non-forced comments
 ```javascript
 {
   phase: 'lobby' | 'playing' | 'finished',
+  mode: 'classic' | 'quick-clash',
   players: [{
     sessionId: string (UUID),
     name: string,
@@ -199,7 +225,8 @@ COMMENTARY_COOLDOWN = 2             // minimum turns between non-forced comments
 | `rejoin` | `sessionId` | Reconnect to existing game |
 | `create` | `{ name }` | Create new game (becomes lobby host) |
 | `join` | `{ name }` | Join existing lobby |
-| `start` | `sessionId` | Start game (host only, 2+ players) |
+| `set_mode` | `{ sessionId, mode }` | Host's current socket chooses `classic` or `quick-clash` in lobby; Quick Clash needs exactly two connected players |
+| `start` | `sessionId` | Start selected mode (host's current socket only, 2+ connected players; exactly two for Quick Clash). Legacy scalar payload unchanged |
 | `roll` | `sessionId` | Roll dice (current player only) |
 | `move` | `{ sessionId, tokenIndex }` | Move a token (current player only) |
 | `debug_roll` | `{ sessionId, value }` | Force dice value (debug) |
@@ -213,7 +240,7 @@ COMMENTARY_COOLDOWN = 2             // minimum turns between non-forced comments
 **Server → Client:**
 | Event | Payload | Description |
 |-------|---------|-------------|
-| `state` | full game state object | Broadcast after every change (includes `turnTimeLeft`, `turnDuration`) |
+| `state` | full game state object | Broadcast after every change (includes `mode`, `turnTimeLeft`, `turnDuration`) |
 | `session` | `sessionId` | Sent once on create/join |
 | `error_msg` | `string` | Error message |
 | `emoji` | `{ name, color, emoji }` | Broadcast emoji reaction to all clients |
@@ -222,7 +249,7 @@ COMMENTARY_COOLDOWN = 2             // minimum turns between non-forced comments
 
 ### Game Flow
 1. **Idle** → Someone creates a game → **Lobby**
-2. **Lobby** → Players join (2-4). Creator clicks Start → **Playing**
+2. **Lobby** → Players join (2-4). With exactly two connected, host may choose Quick Clash; otherwise Classic. Creator clicks Start → **Playing**
 3. **Playing** → Players take turns rolling dice and moving tokens
 4. **Finished** → Someone gets all 4 tokens to step 57, or timeout/disconnect
 5. Auto-reset to **Idle** after 30 seconds (10s for idle timeout)
@@ -280,7 +307,7 @@ COMMENTARY_COOLDOWN = 2             // minimum turns between non-forced comments
 
 ### Capture Mechanics
 - Landing on opponent's token on the common path sends them back to base (step 0)
-- Safe squares are immune to capture (indices 0, 8, 13, 21, 26, 34, 39, 47)
+- Safe squares are immune to capture: Classic indices 0, 8, 13, 21, 26, 34, 39, 47; Quick Clash only 0, 13, 26, 39
 - Home stretch is immune (steps 52-57)
 - `lastCapture` stored in game state for client banner display
 

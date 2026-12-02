@@ -349,6 +349,7 @@ let game = null;
 function newGame(creatorSession, creatorName) {
   return {
     phase: 'lobby',
+    mode: 'classic',
     players: [{
       sessionId: creatorSession,
       name: creatorName,
@@ -421,6 +422,17 @@ const HOME_STRETCHES = {
   blue: [[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]]
 };
 const SAFE_SQUARES = [0, 8, 13, 21, 26, 34, 39, 47];
+const QUICK_CLASH_SAFE_SQUARES = Object.values(START_OFFSETS);
+
+function syncLobbyMode() {
+  if (game?.phase === 'lobby' && game.players.filter(player => player.connected).length !== 2) {
+    game.mode = 'classic';
+  }
+}
+
+function canLeaveBase(diceValue) {
+  return diceValue === 6 || (game.mode === 'quick-clash' && diceValue === 1);
+}
 
 // ---- Dice bag (per-player) ----
 // Instead of independent crypto rolls (which can produce long low/high droughts
@@ -498,7 +510,7 @@ function getAbsolutePathIndex(color, step) {
 
 function canMoveToken(color, tokenIdx, diceValue) {
   const step = game.tokens[color][tokenIdx];
-  if (step === 0) return diceValue === 6;
+  if (step === 0) return canLeaveBase(diceValue);
   if (step === 57) return false;
   const newStep = step + diceValue;
   if (newStep > 57) return false;
@@ -509,7 +521,7 @@ function moveToken(playerColor, tokenIdx, diceValue) {
   const step = game.tokens[playerColor][tokenIdx];
   let captured = false;
 
-  if (step === 0 && diceValue === 6) {
+  if (step === 0 && canLeaveBase(diceValue)) {
     game.tokens[playerColor][tokenIdx] = 1;
     // Reset mercy counter immediately when a token comes out of base
     game.noSixWhileAllBase[playerColor] = 0;
@@ -531,7 +543,8 @@ function moveToken(playerColor, tokenIdx, diceValue) {
 }
 
 function checkCapture(attackerColor, absPathIdx) {
-  if (SAFE_SQUARES.includes(absPathIdx)) return false;
+  const safeSquares = game.mode === 'quick-clash' ? QUICK_CLASH_SAFE_SQUARES : SAFE_SQUARES;
+  if (safeSquares.includes(absPathIdx)) return false;
   let captured = false;
   for (const color of COLORS) {
     if (color === attackerColor) continue;
@@ -720,6 +733,7 @@ function getClientState() {
   if (!game) return { phase: 'idle' };
   return {
     phase: game.phase,
+    mode: game.mode,
     players: game.players.map(p => ({
       name: p.name,
       color: p.color,
@@ -760,6 +774,7 @@ ludoNs.on('connection', (socket) => {
       player.socketId = socket.id;
       player.connected = true;
       log(`  rejoined as ${player.name}(${player.color})`);
+      syncLobbyMode();
       broadcastState();
     } else {
       log(`  session not found in game`);
@@ -805,6 +820,26 @@ ludoNs.on('connection', (socket) => {
     });
     socket.emit('session', sessionId);
     log(`  joined as ${color}, session=${sessionId}, total=${game.players.length}`);
+    syncLobbyMode();
+    broadcastState();
+  });
+
+  socket.on('set_mode', (data) => {
+    const { sessionId, mode } = data || {};
+    if (!game || game.phase !== 'lobby') return;
+    if (game.players[0].sessionId !== sessionId || game.players[0].socketId !== socket.id) {
+      socket.emit('error_msg', 'Only the game creator can choose the mode.');
+      return;
+    }
+    if (!['classic', 'quick-clash'].includes(mode)) {
+      socket.emit('error_msg', 'Choose Classic or Quick Clash.');
+      return;
+    }
+    if (mode === 'quick-clash' && game.players.filter(player => player.connected).length !== 2) {
+      socket.emit('error_msg', 'Quick Clash needs exactly 2 connected players.');
+      return;
+    }
+    game.mode = mode;
     broadcastState();
   });
 
@@ -814,7 +849,7 @@ ludoNs.on('connection', (socket) => {
       socket.emit('error_msg', 'No game in lobby to start.');
       return;
     }
-    if (game.players[0].sessionId !== sessionId) {
+    if (game.players[0].sessionId !== sessionId || game.players[0].socketId !== socket.id) {
       socket.emit('error_msg', 'Only the game creator can start.');
       return;
     }
@@ -822,22 +857,27 @@ ludoNs.on('connection', (socket) => {
       socket.emit('error_msg', 'Need at least 2 players to start.');
       return;
     }
-    // Remove any disconnected lobby players before starting
-    game.players = game.players.filter(p => p.connected);
-    game.players.forEach((p, i) => p.color = COLORS[i]);
-    if (game.players.length < 2) {
+    const connectedPlayers = game.players.filter(p => p.connected);
+    if (connectedPlayers.length < 2) {
       socket.emit('error_msg', 'Need at least 2 connected players to start.');
       return;
     }
+    if (game.mode === 'quick-clash' && connectedPlayers.length !== 2) {
+      socket.emit('error_msg', 'Quick Clash needs exactly 2 connected players.');
+      return;
+    }
+    // Remove any disconnected lobby players before starting.
+    game.players = connectedPlayers;
+    game.players.forEach((p, i) => p.color = COLORS[i]);
     game.phase = 'playing';
     shuffleCommentary(); // fresh shuffle each game for variety
     for (const p of game.players) {
-      game.tokens[p.color] = [0, 0, 0, 0];
+      game.tokens[p.color] = game.mode === 'quick-clash' ? [1, 0, 0, 0] : [0, 0, 0, 0];
       game.diceBag[p.color] = makeDiceBag(); // fresh shuffled bag per player
     }
     game.currentPlayerIndex = 0;
     resetIdleTimer();
-    log(`GAME STARTED with ${game.players.length} players:`,
+    log(`GAME STARTED (${game.mode}) with ${game.players.length} players:`,
       game.players.map(p => `${p.name}(${p.color})`));
     game.turnDeadline = Date.now() + AUTO_PLAY_DELAY;
     broadcastState();
@@ -1122,12 +1162,14 @@ ludoNs.on('connection', (socket) => {
     if (game.phase === 'lobby') {
       // Grace period for lobby — iOS suspends sockets when switching apps/tabs
       player.connected = false;
+      syncLobbyMode();
       player.disconnectTimer = setTimeout(() => {
         if (!game || game.phase !== 'lobby') return;
         const idx = game.players.findIndex(p => p.sessionId === player.sessionId);
         if (idx < 0 || player.connected) return; // already rejoined
         game.players.splice(idx, 1);
         game.players.forEach((p, i) => p.color = COLORS[i]);
+        syncLobbyMode();
         log(`LOBBY GRACE EXPIRED: removed ${player.name}, ${game.players.length} remain`);
         if (game.players.length === 0) {
           log(`  lobby empty, resetting game`);

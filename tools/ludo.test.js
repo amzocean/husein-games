@@ -1,0 +1,343 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+
+const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+const ludoSource = server.slice(server.indexOf("const ludoNs = io.of('/ludo');"), server.indexOf('// PROPERTY DUEL CARD GAME'));
+const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'ludo', 'index.html'), 'utf8');
+const clientSource = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+function table(playerCount = 2, mode) {
+  let now = 0;
+  let timerId = 0;
+  let onConnection;
+  const timers = new Map();
+  const sockets = new Set();
+  const namespace = {
+    on(event, handler) { assert.equal(event, 'connection'); onConnection = handler; },
+    emit(event, data) { for (const socket of sockets) socket.emit(event, data); }
+  };
+  const api = vm.runInNewContext(ludoSource + `\n({
+    get game() { return game; },
+    canMoveToken, moveToken, checkCapture, getClientState, startAutoPlayTimer
+  })`, {
+    io: { of: () => namespace },
+    crypto,
+    console: { log() {} },
+    Date: class extends Date { static now() { return now; } },
+    setTimeout(fn, delay) {
+      timers.set(++timerId, { at: now + delay, fn });
+      return timerId;
+    },
+    clearTimeout(id) { timers.delete(id); }
+  }, { filename: 'ludo-server.js' });
+
+  function connect() {
+    const handlers = new Map();
+    const messages = [];
+    const socket = {
+      id: crypto.randomUUID(),
+      on(event, handler) { handlers.set(event, handler); },
+      emit(event, data) { messages.push({ event, data: structuredClone(data) }); },
+      fire(event, data) {
+        if (event === 'disconnect') sockets.delete(socket);
+        handlers.get(event)(data);
+      },
+      get sessionId() { return messages.findLast(m => m.event === 'session')?.data; },
+      get state() { return messages.findLast(m => m.event === 'state')?.data; },
+      get error() { return messages.findLast(m => m.event === 'error_msg')?.data; }
+    };
+    sockets.add(socket);
+    onConnection(socket);
+    return socket;
+  }
+  function tick(ms) {
+    const target = now + ms;
+    while (true) {
+      const next = [...timers].filter(([, timer]) => timer.at <= target)
+        .sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next) break;
+      timers.delete(next[0]);
+      now = next[1].at;
+      next[1].fn();
+    }
+    now = target;
+  }
+  const host = connect();
+  host.fire('create', { name: 'Host' });
+  const players = [host];
+  for (let i = 1; i < playerCount; i++) {
+    const guest = connect();
+    guest.fire('join', { name: `Guest ${i}` });
+    players.push(guest);
+  }
+  const choose = mode => host.fire('set_mode', { sessionId: host.sessionId, mode });
+  if (mode) {
+    choose(mode);
+    host.fire('start', host.sessionId);
+  }
+  return { api, host, players, choose, connect, tick };
+}
+
+test('only the connected host can choose a supported mode for exactly two connected players', () => {
+  const room = table(1);
+  room.choose('quick-clash');
+  assert.equal(room.api.game.mode, 'classic');
+  assert.match(room.host.error, /exactly 2/);
+  const guest = room.connect();
+  guest.fire('join', { name: 'Guest' });
+  guest.fire('set_mode', { sessionId: room.host.sessionId, mode: 'quick-clash' });
+  guest.fire('start', room.host.sessionId);
+  assert.equal(room.api.game.mode, 'classic');
+  assert.equal(room.api.game.phase, 'lobby');
+  assert.match(guest.error, /creator/);
+  room.host.fire('set_mode', null);
+  room.choose('two-dice');
+  assert.equal(room.api.game.mode, 'classic');
+  room.choose('quick-clash');
+  assert.equal(room.host.state.mode, 'quick-clash');
+  assert.equal(guest.state.mode, 'quick-clash');
+  room.host.fire('start', room.host.sessionId);
+  assert.deepEqual(room.host.state.tokens, { red: [1, 0, 0, 0], green: [1, 0, 0, 0] });
+  room.choose('classic');
+  assert.equal(room.api.game.mode, 'quick-clash');
+});
+
+test('joining, disconnecting, rejoining and expiring lobby seats keep mode eligibility synchronized', () => {
+  const room = table();
+  room.choose('quick-clash');
+  const third = room.connect();
+  third.fire('join', { name: 'Third' });
+  assert.equal(room.host.state.mode, 'classic');
+  room.choose('quick-clash');
+  assert.equal(room.api.game.mode, 'classic');
+  third.fire('disconnect');
+  room.choose('quick-clash');
+  assert.equal(room.api.game.mode, 'quick-clash');
+  const returningThird = room.connect();
+  returningThird.fire('rejoin', third.sessionId);
+  assert.equal(room.host.state.mode, 'classic');
+  returningThird.fire('disconnect');
+  room.choose('quick-clash');
+  room.tick(5 * 60 * 1000);
+  assert.equal(room.api.game.players.length, 2);
+  assert.equal(room.host.state.mode, 'quick-clash');
+  room.players[1].fire('disconnect');
+  assert.equal(room.host.state.mode, 'classic');
+  const returningGuest = room.connect();
+  returningGuest.fire('rejoin', room.players[1].sessionId);
+  room.choose('quick-clash');
+  room.host.fire('start', room.host.sessionId);
+  const reconnectedHost = room.connect();
+  reconnectedHost.fire('rejoin', room.host.sessionId);
+  assert.equal(reconnectedHost.state.mode, 'quick-clash');
+  assert.deepEqual(reconnectedHost.state.tokens.red, [1, 0, 0, 0]);
+});
+
+test('Classic remains the default for legacy start requests and for two, three or four players', () => {
+  for (const playerCount of [2, 3, 4]) {
+    const room = table(playerCount);
+    room.host.fire('start', room.host.sessionId);
+    assert.equal(room.host.state.mode, 'classic');
+    assert.ok(Object.values(room.host.state.tokens).every(steps => steps.every(step => step === 0)));
+    if (playerCount === 3) {
+      room.players[2].fire('exit_game', room.players[2].sessionId);
+      assert.equal(room.host.state.phase, 'playing');
+      assert.equal(room.host.state.players.length, 2);
+      assert.equal(room.host.state.mode, 'classic');
+    }
+  }
+  const invalid = table(3);
+  invalid.api.game.mode = 'quick-clash';
+  invalid.host.fire('start', invalid.host.sessionId);
+  assert.equal(invalid.api.game.phase, 'lobby');
+  assert.match(invalid.host.error, /exactly 2/);
+});
+
+function completeMove(room, route, value) {
+  const { game } = room.api;
+  game.diceBag.red = [value];
+  if (route === 'manual' || route === 'auto-pick') {
+    game.diceValue = value;
+    game.diceRolled = true;
+  }
+  if (route === 'manual') {
+    room.host.fire('move', { sessionId: room.host.sessionId, tokenIndex: 0 });
+  } else if (route === 'auto-roll' || route === 'auto-pick') {
+    room.api.startAutoPlayTimer();
+    room.tick(61500);
+  } else {
+    room.host.fire(route === 'debug' ? 'debug_roll' : 'roll',
+      route === 'debug' ? { sessionId: room.host.sessionId, value } : room.host.sessionId);
+    room.tick(1500);
+  }
+}
+
+test('all five move paths honor entry on 1 without a bonus, entry on 6, captures, home bonuses and wins', () => {
+  for (const mode of ['classic', 'quick-clash']) {
+    for (const route of ['manual', 'roll', 'auto-roll', 'auto-pick', 'debug']) {
+      for (const scenario of ['enter-one', 'enter-six', 'capture-star', 'reach-home', 'win']) {
+        const room = table(2, mode);
+        const game = room.api.game;
+        const quick = mode === 'quick-clash';
+        const label = `${mode}, ${route}, ${scenario}`;
+        let value = 2;
+        if (scenario.startsWith('enter')) {
+          game.tokens.red = [0, 57, 57, 57];
+          value = scenario === 'enter-one' ? 1 : 6;
+        } else if (scenario === 'capture-star') {
+          game.tokens.red = [7, 0, 0, 0];
+          game.tokens.green = [48, 0, 0, 0];
+        } else {
+          game.tokens.red = scenario === 'win' ? [55, 57, 57, 57] : [55, 0, 0, 0];
+        }
+        completeMove(room, route, value);
+        if (scenario === 'enter-one') {
+          assert.equal(game.tokens.red[0], quick ? 1 : 0, label);
+          if (quick) assert.equal(game.currentPlayerIndex, 1, label + ': no bonus for entering on 1');
+        } else if (scenario === 'enter-six') {
+          assert.equal(game.tokens.red[0], 1, label);
+          assert.equal(game.currentPlayerIndex, 0, label + ': six retains bonus');
+        } else if (scenario === 'capture-star') {
+          assert.equal(game.tokens.red[0], 9, label);
+          assert.equal(game.tokens.green[0], quick ? 0 : 48, label);
+          assert.equal(game.currentPlayerIndex, quick ? 0 : 1, label);
+          assert.equal(room.host.state.lastCapture?.pathIdx, quick ? 8 : undefined, label);
+        } else {
+          assert.equal(game.tokens.red[0], 57, label);
+          assert.equal(game.phase, scenario === 'win' ? 'finished' : 'playing', label);
+          assert.equal(game.winner, scenario === 'win' ? 'red' : null, label);
+          assert.equal(game.currentPlayerIndex, 0, label + ': home retains bonus');
+        }
+        assert.equal(game.mode, mode, label + ': mode stays locked');
+      }
+    }
+  }
+});
+
+test('all four starts stay safe, all four neutral stars become capturable, and home remains protected', () => {
+  for (const mode of ['classic', 'quick-clash']) {
+    const room = table(2, mode);
+    const game = room.api.game;
+    for (const index of [0, 8, 13, 21, 26, 34, 39, 47]) {
+      const step = (index - 13 + 52) % 52 + 1;
+      game.tokens.green = [step, step, 0, 0];
+      const captured = mode === 'quick-clash' && [8, 21, 34, 47].includes(index);
+      assert.equal(room.api.checkCapture('red', index), captured, `${mode}, square ${index}`);
+      assert.equal(game.tokens.green[0], captured ? 0 : step);
+      assert.equal(game.tokens.green[1], captured ? 0 : step);
+    }
+    for (let step = 52; step <= 57; step++) {
+      game.tokens.green = [step, 0, 0, 0];
+      for (let index = 0; index < 52; index++) room.api.checkCapture('red', index);
+      assert.equal(game.tokens.green[0], step);
+    }
+    game.tokens.red = [56, 55, 57, 0];
+    assert.equal(room.api.canMoveToken('red', 0, 2), false);
+    assert.equal(room.api.canMoveToken('red', 1, 2), true);
+    assert.equal(room.api.canMoveToken('red', 2, 1), false);
+    assert.equal(room.api.canMoveToken('red', 3, 2), false);
+  }
+});
+
+function client() {
+  const elements = new Map();
+  const texts = [];
+  const ctx = new Proxy({}, { get: (target, key) => target[key] ?? (
+    key === 'fillText' ? text => texts.push(text) : () => {}
+  ) });
+  function element() {
+    return {
+      style: {}, classList: { add() {}, remove() {} },
+      innerHTML: '', textContent: '', width: 300, height: 300,
+      appendChild() {}, addEventListener() {}, getContext: () => ctx
+    };
+  }
+  function get(id) {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  }
+  const api = vm.runInNewContext(clientSource + `\n({
+    setState(value, sessionId) { state = value; mySessionId = sessionId; cellSize = 20; },
+    getValidTokenIndices, renderLobby, renderPlaying, renderFinished,
+    draw() { drawBoard(document.getElementById('board').getContext('2d'), document.getElementById('board')); }
+  })`, {
+    io: () => ({ on() {}, emit() {} }),
+    document: { getElementById: get, createElement: element, addEventListener() {} },
+    localStorage: { getItem: () => 'off' },
+    window: { addEventListener() {}, innerWidth: 390 },
+    setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: () => 0
+  }, { filename: 'ludo-client.js' });
+  return { api, get, texts };
+}
+
+test('client highlights match authoritative moves, including multiple base pieces on 1 and exact finish', () => {
+  const browser = client();
+  for (const mode of ['classic', 'quick-clash']) {
+    const room = table(2, mode);
+    for (const steps of [[0, 0, 1, 57], [0, 55, 56, 57], [51, 52, 53, 54]]) {
+      room.api.game.tokens.red = steps;
+      for (let value = 1; value <= 6; value++) {
+        const state = room.api.getClientState();
+        state.diceRolled = true;
+        state.diceValue = value;
+        browser.api.setState(state, room.host.sessionId);
+        assert.deepEqual(Array.from(browser.api.getValidTokenIndices()),
+          steps.flatMap((_, i) => room.api.canMoveToken('red', i, value) ? [i] : []),
+          `${mode}, ${steps}, roll ${value}`);
+      }
+    }
+  }
+});
+
+test('lobby selection is host-only, uses connected counts, and shows the shared choice', () => {
+  const browser = client();
+  const room = table();
+  room.choose('quick-clash');
+  browser.api.setState(room.host.state, room.host.sessionId);
+  browser.api.renderLobby();
+  assert.equal(browser.get('lobbyModes').style.display, 'block');
+  assert.equal(browser.get('modeChoices').disabled, false);
+  assert.equal(browser.get('modeQuickClash').checked, true);
+  assert.equal(browser.get('lobbyStartButton').textContent, 'Start Quick Clash');
+  browser.api.setState(room.host.state, room.players[1].sessionId);
+  browser.api.renderLobby();
+  assert.equal(browser.get('modeChoices').disabled, true);
+  const third = room.connect();
+  third.fire('join', { name: 'Third' });
+  browser.api.setState(room.host.state, room.host.sessionId);
+  browser.api.renderLobby();
+  assert.equal(browser.get('lobbyModes').style.display, 'none');
+  assert.equal(browser.get('modeClassic').checked, true);
+  room.players[1].fire('disconnect');
+  third.fire('disconnect');
+  browser.api.setState(room.host.state, room.host.sessionId);
+  browser.api.renderLobby();
+  assert.equal(browser.get('lobbyStart').style.display, 'none');
+});
+
+test('playing and finished boards remove only Quick Clash neutral stars and name the locked mode', () => {
+  const browser = client();
+  for (const mode of ['classic', 'quick-clash']) {
+    const room = table(2, mode);
+    const state = room.host.state;
+    browser.api.setState(state, room.host.sessionId);
+    browser.texts.length = 0;
+    browser.api.renderPlaying();
+    assert.equal(browser.texts.filter(text => text === '\u2605').length, mode === 'classic' ? 4 : 0);
+    assert.equal(browser.get('activeModeName').textContent, mode === 'classic' ? 'Classic Ludo' : 'Quick Clash');
+    assert.match(browser.get('activeModeRules').textContent, mode === 'classic' ? /Enter on 6/ : /Enter on 1 or 6/);
+    state.phase = 'finished';
+    state.winner = 'red';
+    browser.api.setState(state, room.host.sessionId);
+    browser.texts.length = 0;
+    browser.api.renderFinished();
+    assert.equal(browser.texts.filter(text => text === '\u2605').length, mode === 'classic' ? 4 : 0);
+    assert.equal(browser.get('finishedMode').textContent, mode === 'classic' ? 'Classic Ludo' : 'Quick Clash');
+  }
+});
