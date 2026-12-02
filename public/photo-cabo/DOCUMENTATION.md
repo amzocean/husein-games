@@ -39,6 +39,8 @@ At match creation, 14 distinct existing manifest-listed photos are randomly assi
 
 Faces use edge-to-edge photos, a quiet dark contrast gradient, large opposing corner numbers, and small power labels. Hidden backs are identical rose/cream patterns with an H/F heart; they contain no photo, value-specific style, or revealing accessible label. The table uses soft blush, sage, and lilac, plain-language next-step prompts, visible selection states, a confirmation before calling Cabo, gentle optional audio, and reduced-motion-aware celebrations.
 
+Round results appear above the cards with an explicit named winner (or tie) and a highlighted winning player. Both players' raw card totals are large and labeled; awarded round points, Cabo penalties, and cumulative match totals are separate. The lowest awarded round points determine the round winner; a finished match uses the server's cumulative-score winner instead. Each new result is brought into view and its heading focused once, waiting for any open dialog to close and never repeating on readiness updates. Reduced motion disables smooth scrolling and heart animations. Both revealed hands remain below for inspection.
+
 Only authorized visible faces trigger photo loads. Compressed-image blob URLs are shared by URL and backed by `fetch(..., {cache: 'force-cache'})`; re-rendering a turn does not repeat large photo downloads. New albums retain intersecting photos, abort obsolete loads, and revoke unused blob URLs. Photos are decoded only when shown. An unavailable photo never hides the card's number or prevents play.
 
 The Tiles photo API and photo-selection state are not used or changed.
@@ -75,5 +77,7 @@ Cleanup runs every 30 seconds, and every new connection/request also checks expi
 ## Validation
 
 `npm run photo-cabo:test` covers private initial peeks/draws/powers, discard restrictions, matching/mismatching group exchanges, last-card resolution, blind swaps, Cabo scoring and ties, Moonshot, once-only 100 resets, next-round voting, invalid-action atomicity, single-table discovery/capacity, code-free joining, spectator rejection, guest departure, duplicate/stale requests, reconnect credentials, offline pauses, and idle/disconnect expiration.
+
+Client result tests also cover explicit winners/ties, both card totals versus awarded points, final match winners, nonzero-score celebrations, once-only focus/scroll, reduced motion, and deferral until dialogs close.
 
 For browser checks use disposable browser profiles and an isolated server, never a running shared table. Exercise two separate browser contexts with mobile and desktop sizes. Confirm the DOM and each socket's state lack unknown faces, a disconnect/resume preserves the hand, both players can finish a round and vote onward, and the original photo state is unchanged.

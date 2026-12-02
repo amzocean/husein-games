@@ -116,13 +116,22 @@ input::placeholder { color: #a4949b; font-size: .84rem; }
 .actions .button { padding: 12px 16px; }
 .actions .hint { flex-basis: 100%; text-align: center; color: var(--muted); font-size: .7rem; line-height: 1.5; margin-top: 3px; }
 .table-footer { text-align: center; color: #ac98a3; font-size: .64rem; margin-top: 12px; }
-.results { max-width: 530px; margin: 20px auto 0; padding: 23px 20px; background: #fffdf9; border-radius: 22px; border: 1px solid #e5d6b7; text-align: center; }
-.results h2 { font-size: 1.8rem; margin-bottom: 9px; }
+.results { max-width: 590px; margin: 18px auto 24px; padding: 23px 20px; background: linear-gradient(135deg, #fff0f4, #fffdf9 60%, #eef5eb); border-radius: 24px; border: 2px solid #d5a5b6; box-shadow: 0 8px 30px #a53d6312; text-align: center; scroll-margin-top: 16px; }
+.result-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; margin: 0 auto 9px; background: var(--pink); color: var(--rose); font-size: 1.4rem; }
+.results h2 { font-size: clamp(2rem, 7vw, 2.7rem); line-height: 1.12; margin: 8px 0 12px; overflow-wrap: anywhere; }
+.results h2:focus { outline: none; }
 .results > p { font-size: .8rem; color: var(--muted); line-height: 1.6; }
+.results > .eyebrow { color: var(--rose); font-size: .65rem; }
 .results .round-score { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0; }
-.round-score > div { background: #f7eef2; border-radius: 14px; padding: 14px 7px; font-size: .76rem; overflow-wrap: anywhere; }
-.round-score strong { font-size: 1.7rem; display: block; color: var(--rose); margin-top: 6px; }
+.round-score > div { background: #f7eef2; border: 1px solid transparent; border-radius: 14px; padding: 14px 7px; font-size: .76rem; overflow-wrap: anywhere; }
+.round-score > .winner { background: #e8f1e7; border-color: #aac3a9; }
+.result-player { display: block; font-size: .85rem; }
+.total-label { display: block; color: var(--muted); font-size: .68rem; margin-top: 10px; }
+.winner-label { display: block; color: #355a46; font-size: .68rem; font-weight: 700; margin-top: 10px; }
+.round-score strong { font-size: 2.2rem; display: block; color: var(--rose); margin-top: 3px; }
 .round-score small { display: block; font-size: .64rem; line-height: 1.5; color: var(--muted); margin-top: 6px; }
+.results > .button { margin-bottom: 10px; max-width: 100%; }
+.results > details { margin-bottom: 0; }
 details { text-align: left; font-size: .8rem; line-height: 1.6; margin: 18px 0; }
 summary { cursor: pointer; color: var(--rose); font-weight: 700; }
 .score-history { max-height: 210px; overflow: auto; }

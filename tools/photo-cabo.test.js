@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const { CaboGame, makeDeck } = require('../lib/photoCabo/game');
 const { attach } = require('../lib/photoCabo/rooms');
 
@@ -359,4 +362,137 @@ test('reconnection requires the private token, pauses offline play, replaces old
   assert.equal(service.rooms.size, 0);
   assert.ok(b.messages.some(message => message.event === 'room-closed'));
   assert.equal(namespace.connect('late').request('resume', host).ok, false);
+});
+
+function resultClient(reducedMotion = false) {
+  const nodes = new Map(), handlers = {}, frames = [], scrolls = [];
+  let document;
+  function node(tagName) {
+    let text = '', id;
+    return {
+      tagName, children: [], dataset: {}, attributes: {}, classList: { toggle() {} },
+      get textContent() { return text + this.children.map(child => child.textContent).join(''); },
+      set textContent(value) { text = String(value); this.children = []; },
+      get id() { return id; },
+      set id(value) { id = value; nodes.set(value, this); },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { text = ''; this.children = children; },
+      addEventListener() {},
+      setAttribute(name, value) { this.attributes[name] = value; },
+      scrollIntoView(options) { scrolls.push(options); },
+      focus() { document.activeElement = this; },
+    };
+  }
+  document = {
+    body: node('body'), activeElement: null, modal: false,
+    createElement: node,
+    getElementById(id) {
+      if (!nodes.has(id)) { const value = node('div'); value.id = id; }
+      return nodes.get(id);
+    },
+    querySelector() { return this.modal || null; },
+    querySelectorAll() { return []; },
+  };
+  const socket = { on(event, callback) { handlers[event] = callback; } };
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'photo-cabo', 'app.js'), 'utf8');
+  const client = vm.runInNewContext(`${source}
+    let wins = 0;
+    render = () => renderResults();
+    celebrate = () => { wins++; };
+    playTone = () => {};
+    connected = true;
+    ({
+      display(view) { state = view; renderResults(); },
+      receive(view) { socketHandlers.state(view); },
+      celebrations() { return wins; }
+    });`, {
+    document, window: { io: () => socket },
+    localStorage: { getItem() { return null; } },
+    history: { replaceState() {} }, location: { pathname: '/photo-cabo/' },
+    matchMedia: () => ({ matches: reducedMotion }),
+    requestAnimationFrame: callback => frames.push(callback),
+    socketHandlers: handlers,
+  });
+  return {
+    ...client, nodes, document, scrolls,
+    flush() { for (const callback of frames.splice(0)) callback(); },
+  };
+}
+
+function resultView(you = 0) {
+  return {
+    room: { you, players: [{ name: 'Husein', connected: true }, { name: 'Fatema', connected: true }] },
+    game: {
+      round: 1, roundId: 'round-one', turnNumber: 1, phase: 'round-end', album: [],
+      event: 'A brave Cabo call, but Fatema had the smaller hand.',
+      result: { points: [37, 18], sums: [27, 18], totals: [37, 78], caller: 0, reset: [false, false] },
+      winners: [], nextReady: [false, false], history: [],
+    },
+  };
+}
+
+test('round announcements name the same winner for both players and distinguish card totals from scored points', () => {
+  for (const you of [0, 1]) {
+    const client = resultClient(), view = resultView(you);
+    client.display(view);
+    assert.equal(client.nodes.get('results-title').textContent, 'Fatema wins the round!');
+    const scores = client.nodes.get('results').children.find(child => child.className === 'round-score').children;
+    for (const [index, seat] of [you, 1 - you].entries()) {
+      assert.equal(scores[index].children.find(child => child.tagName === 'strong').textContent, String(view.game.result.sums[seat]));
+      assert.match(scores[index].textContent, /Card total/);
+      assert.match(scores[index].textContent, new RegExp(`\\+${view.game.result.points[seat]} round points`));
+      assert.equal(scores[index].className === 'winner', seat === 1);
+    }
+    assert.match(scores.find(box => box.textContent.startsWith('Husein')).textContent, /Cabo missed: \+10 penalty/);
+  }
+});
+
+test('tied rounds, Moonshots, and final match winners receive explicit and correctly highlighted announcements', () => {
+  const client = resultClient(), view = resultView();
+  view.game.result.points = [4, 4];
+  client.display(view);
+  assert.equal(client.nodes.get('results-title').textContent, 'A tied round!');
+  let scores = client.nodes.get('results').children.find(child => child.className === 'round-score').children;
+  assert.ok(scores.every(box => box.className === 'winner' && box.textContent.includes('Joint winner')));
+  view.game.result.points = [0, 50];
+  view.game.result.sums = [50, 4];
+  view.game.result.reason = 'moonshot';
+  client.display(view);
+  assert.equal(client.nodes.get('results-title').textContent, 'Husein wins the round!');
+  view.game.phase = 'finished';
+  view.game.winners = [1];
+  view.game.result = { points: [25, 40], sums: [25, 30], totals: [115, 95], caller: 1, reset: [false, false] };
+  client.display(view);
+  assert.equal(client.nodes.get('results-title').textContent, 'Fatema wins the match!');
+  scores = client.nodes.get('results').children.find(child => child.className === 'round-score').children;
+  assert.ok(scores[1].className === 'winner' && scores[1].textContent.includes('Match winner'));
+});
+
+test('new results focus and scroll once, celebrate nonzero wins, respect reduced motion, and avoid stale or modal focus jumps', () => {
+  for (const reduced of [false, true]) {
+    const client = resultClient(reduced), view = resultView(1);
+    client.receive(view); client.flush();
+    assert.equal(client.scrolls.length, 1);
+    assert.equal(client.scrolls[0].behavior, reduced ? 'instant' : 'smooth');
+    assert.equal(client.document.activeElement.id, 'results-title');
+    assert.equal(client.celebrations(), 1);
+    client.receive({ ...view, game: { ...view.game, nextReady: [true, false] } }); client.flush();
+    assert.equal(client.scrolls.length, 1);
+    assert.equal(client.celebrations(), 1);
+    const stale = resultClient();
+    stale.receive(view);
+    stale.receive({ ...view, game: { ...view.game, roundId: 'next-round', result: null, phase: 'peek' } });
+    stale.flush();
+    assert.equal(stale.scrolls.length, 0);
+    const modal = resultClient();
+    let onClose;
+    modal.document.modal = { addEventListener(event, callback) { if (event === 'close') onClose = callback; } };
+    modal.receive(view); modal.flush();
+    assert.equal(modal.scrolls.length, 0);
+    assert.equal(modal.document.activeElement, null);
+    modal.document.modal = false;
+    onClose(); modal.flush();
+    assert.equal(modal.scrolls.length, 1);
+    assert.equal(modal.document.activeElement.id, 'results-title');
+  }
 });

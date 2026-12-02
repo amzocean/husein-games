@@ -13,7 +13,7 @@ let selectionKey = '';
 let selected = new Set();
 let swapOwn = null;
 let swapOther = null;
-let celebrated = '';
+let announcedResult = '';
 let confirmAction = null;
 const photoSources = new Map();
 
@@ -296,7 +296,7 @@ function renderMove() {
     if (!game.ready[me]) add('Tuck them away \u2665', { type: 'ready' }, 'primary', game.initialPeeks.length !== 2, 'ready');
   } else if (game.phase === 'round-end' || game.phase === 'finished') {
     title = 'The big reveal!';
-    copy = 'No more secrets. See how your little hand did below.';
+    copy = 'Both hands are face up. Take a look before the next deal.';
   } else if (!mine) {
     title = `${partner} is thinking...`;
     copy = game.caller === me ? 'You called Cabo. This is their final turn. Fingers crossed!' :
@@ -339,6 +339,25 @@ function renderMove() {
   prompt.replaceChildren(element('h2', title), element('p', copy));
 }
 
+function resultWinners(game) {
+  if (game.phase === 'finished') return game.winners;
+  const lowest = Math.min(...game.result.points);
+  return [0, 1].filter(seat => game.result.points[seat] === lowest);
+}
+
+function presentResult(game) {
+  requestAnimationFrame(() => {
+    if (state?.game?.roundId !== game.roundId || !state.game.result) return;
+    const dialog = document.querySelector('dialog[open]');
+    if (dialog) {
+      dialog.addEventListener('close', () => presentResult(game), { once: true });
+      return;
+    }
+    $('results').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+    $('results-title').focus({ preventScroll: true });
+  });
+}
+
 function renderResults() {
   const { game, room } = state, me = room.you;
   const container = $('results');
@@ -346,20 +365,30 @@ function renderResults() {
   container.replaceChildren();
   if (!game.result) return;
   const result = game.result;
-  const title = game.phase === 'finished'
-    ? game.winners.length === 2 ? 'A perfectly matched pair.'
-      : game.winners[0] === me ? 'You won, you little sneak!' : `${room.players[game.winners[0]].name} takes the match!`
-    : result.reason === 'moonshot' ? 'A magnificent moonshot!' : result.successfulCall ? 'A very good poker face.' : 'Every picture tells a story.';
-  container.append(element('h2', title), element('p', game.event));
+  const winners = resultWinners(game), finished = game.phase === 'finished';
+  const title = winners.length === 2 ? finished ? 'A perfectly tied match!' : 'A tied round!'
+    : `${room.players[winners[0]].name} ${finished ? 'wins the match!' : 'wins the round!'}`;
+  const mark = element('span', '\u2665', 'result-mark');
+  mark.setAttribute('aria-hidden', 'true');
+  const heading = element('h2', title);
+  heading.id = 'results-title';
+  heading.tabIndex = -1;
+  container.append(mark, element('p', finished ? 'The final result' : `Round ${game.round} complete`, 'eyebrow'),
+    heading, element('p', game.event));
   const scores = element('div', undefined, 'round-score');
   for (const seat of [me, 1 - me]) {
-    const box = element('div', room.players[seat].name + (seat === me ? ' (you)' : ''));
-    box.append(element('strong', `+${result.points[seat]}`),
-      element('small', `Hand: ${result.sums[seat]} \u00b7 Total: ${result.totals[seat]}`));
+    const box = element('div');
+    box.append(element('b', room.players[seat].name + (seat === me ? ' (you)' : ''), 'result-player'),
+      element('span', 'Card total', 'total-label'), element('strong', String(result.sums[seat])),
+      element('small', `+${result.points[seat]} round points \u00b7 ${result.totals[seat]} match total`));
     if (result.caller === seat && result.reason !== 'moonshot') {
-      box.append(element('small', result.successfulCall ? 'Lowest Cabo call: zero points!' : 'Cabo missed: +10 included'));
+      box.append(element('small', result.successfulCall ? 'Lowest Cabo call: zero points!' : 'Cabo missed: +10 penalty'));
     }
     if (result.reset[seat]) box.append(element('small', 'Exactly 100! A once-only reset to 50.'));
+    if (winners.includes(seat)) {
+      box.className = 'winner';
+      box.append(element('span', winners.length === 2 ? 'Joint winner' : finished ? 'Match winner' : 'Round winner', 'winner-label'));
+    }
     scores.append(box);
   }
   container.append(scores);
@@ -374,11 +403,11 @@ function renderResults() {
     for (const seat of [0, 1]) tr.append(element('td', `+${row.points[seat]} \u00b7 ${row.totals[seat]} total`));
     tbody.append(tr);
   }
-  table.append(tbody); scroll.append(table); history.append(scroll); container.append(history);
+  table.append(tbody); scroll.append(table); history.append(scroll);
   const waiting = game.nextReady[me];
   container.append(button(waiting ? 'Ready \u2665 Waiting for your partner...' : game.phase === 'finished' ? 'Another little match?' : 'Ready for our next round?',
     () => act({ type: 'next' }), 'primary', !available() || waiting, 'next'));
-  container.append(element('p', game.phase === 'finished' ? 'A rematch chooses a fresh photo album and resets both scores.' : 'Your photos keep their numbers throughout this match.'));
+  container.append(element('p', finished ? 'A rematch chooses a fresh photo album and resets both scores.' : 'Both hands are revealed below. Ready when you are.'), history);
 }
 
 function renderLobby() {
@@ -440,6 +469,7 @@ function render() {
       $('scores').append(box);
     }
     $('last-event').textContent = game.event;
+    $('last-event').hidden = Boolean(game.result);
     renderHand(1 - me, $('opponent-hand'), $('opponent-label'));
     renderPiles();
     renderHand(me, $('own-hand'), $('own-label'));
@@ -538,9 +568,10 @@ socket.on('state', next => {
   retainPhotos(game?.album || []);
   render();
   const resultKey = game?.result ? `${game.roundId}-${game.phase}` : '';
-  if (resultKey && celebrated !== resultKey) {
-    celebrated = resultKey;
-    if (game.result.points[next.room.you] === 0 || game.winners.includes(next.room.you)) {
+  if (resultKey && announcedResult !== resultKey) {
+    announcedResult = resultKey;
+    presentResult(game);
+    if (resultWinners(game).includes(next.room.you)) {
       celebrate(); playTone(true);
     }
   }
