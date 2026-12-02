@@ -47,10 +47,10 @@ A pattern-matching tile puzzle (5×5 = 25 tiles, 24 active + 1 decorative center
   - `createCenterHeartSVG()` — renders the h❤f monogram center tile, with optional theme-title or legacy Husein/Fatema labels
 - `photos.js` — Daily photo selection from `photos/manifest.json` (one photo per calendar day, sequential, no skips)
 - `theme-guide.js` — Illustrated scroll-down guide: theme-specific reference descriptions, exact renderer previews, and a generic fallback for scheduled/older themes
-- `photos/` — Personal photos revealed as tiles are cleared (62 photos, named `photo-01.jpg` through `photo-62.jpg`)
+- `photos/` — Personal photos revealed as tiles are cleared (75 manifest-listed photos; filenames are not a contiguous sequence)
 - `update-photos.ps1` — PowerShell script to regenerate `photos/manifest.json` from image files in `photos/`
 - `../../validate-themes.js` — Pre-commit theme validator (10 checks, all must pass)
-- `../../tools/tiles-renderer.test.js` — Dependency-free regression tests: soft/legacy sizing, runtime rendering coverage, distinct variants, no sticker styling, complete current-theme explanations, legacy named centers, current theme-title centers, and complete-board matching/reset
+- `../../tools/tiles-renderer.test.js` — Dependency-free regression tests: soft/legacy sizing, runtime rendering coverage, distinct variants, no sticker styling, complete current-theme explanations, legacy named centers, current/archived theme-title centers, balanced natural-language title wrapping, and complete-board matching/reset
 
 ## Tile SVG Layer Stack (back-to-front)
 
@@ -97,6 +97,8 @@ The center tile at grid position [2,2] shows an **h❤f** monogram:
 
 `showThemeName: true` displays the title prefix above the unchanged h❤f monogram and the subtitle below, wrapping at word boundaries. The renderer splits `theme.name` at the first colon and wraps the subtitle at 20 characters per line. Text is XML-escaped, including ampersands and angle brackets, and the accessible SVG label includes the full theme name. Theme-title labels take precedence over legacy couple-name labels and are decorative, not matchable. The guide previews the same center tile. Recheck text bounds at phone tile size when changing a title; long prefixes or additional subtitle lines can require layout adjustments.
 
+For titles **without a colon**, the renderer balances the complete title into two word-boundary lines of at most 18 characters when possible, using 10px text above and below the same H/F heart. Longer titles wrap into additional lines distributed above and below; no colon is invented or displayed. The legacy colon-title branch is unchanged so archived place centers retain their original rendering. Always check actual browser SVG text bounds; character limits alone do not guarantee that every font or future title will fit.
+
 ## Board Background System
 
 Each theme defines a `boardBg` property:
@@ -111,7 +113,7 @@ boardBg: { pattern: 'waves', color: '#00bcd4' }
 
 > Archived themes retain their boardBg definitions in `ARCHIVED_THEMES`. See engine.js for full list.
 
-**Why 'solid' remains a safe fallback:** Older decorative backgrounds sometimes looked matchable (e.g., Bollywood's spotlight had concentric circles resembling ring elements). The current place collection uses quiet textures under an 8% opacity wrapper instead. A solid theme skips the texture entirely but retains the white base and its normal per-tile tint.
+**Why 'solid' remains a safe fallback:** Older decorative backgrounds sometimes looked matchable (e.g., Bollywood's spotlight had concentric circles resembling ring elements). High-contrast collections use quiet textures under an 8% opacity wrapper instead. A solid theme skips the texture entirely but retains the white base and its normal per-tile tint.
 
 ## Gameplay
 1. Start: 24 randomly generated tiles on a 5×5 grid (center = decorative h❤f heart) — theme chosen randomly
@@ -139,9 +141,33 @@ Previews use `createTileSVG()` with one real board attribute at a time, or `crea
 
 Themes rotate regularly — archive stale ones, add fresh ones. Keep **5–8 active themes** for variety without overwhelm. This section is the **complete operational playbook** — it tells Copilot (or any implementer) exactly what to do for each workflow.
 
-### Current Places-in-Our-Story Collection
+### Current Little Moments Collection
 
-The active rotation is five places connected to your story, not a generic country/flag collection:
+Five themes draw from the existing photo collection, concentrating on moments within trips rather than repeating the previous destinations or inventing shared hobbies:
+
+| Theme | Rendering style | Background identity | Center illustrations | Photo references |
+|-------|-----------------|---------------------|----------------------|------------------|
+| Window Seat Beside You | Standard | Pastel sky blue, butter yellow, lilac | Airplane-window view, H/F seat pair, U-shaped neck pillow, rolling case | 43, 69, 70 |
+| There's Always Room for Dessert | Standard | Pastel rose, pistachio, biscuit | Ice-cream cup and cone, chocolate cake, plated dessert, display counter | 32, 42, 62 |
+| No Plans, Just Us | Cute Light | Pastel seafoam, peach, butter yellow | Paired loungers, straw parasol, curved pool, palm-lined walk | 52, 53, 55 |
+| Five More Minutes | Cute Light | Pastel lavender, apricot, mist blue | Shoulder-rest pair, floral duvet, cushion stack, reclining seat | 35, 41, 53 |
+| Shall We Take a Little Detour? | Standard | Pastel peach, sage, vanilla | Canal lock gates, market roof, flower display, H/F hanging sign | 82-85, 92, 94 |
+
+All five use `highContrast: true`, `softIllustration: true`, and `showThemeName: true`. They retain opaque photo backing, deep separated match colors, authored-scale centers/frames, and 1.25-scale corner motifs. There are 80 new renderer cases and 55 authored motif explanations, presented as 13 exact-renderer guide cards per theme. The center retains the h❤f monogram, with balanced natural-language title labels instead of full couple names.
+
+The richer palette trial was replaced with softer pastel backgrounds, quieter texture inks, and less saturated matching colors. Travel, holiday, and detour use rose, forest, denim blue, and ochre; desserts and comfort use berry, forest, violet, and ochre. Softness must not introduce near-matches: keep pairwise Lab distance at least 45 within each matching dimension, at least 20 between decorative backgrounds, and rendered foreground/background contrast at least 3:1. Backgrounds remain decorative, never matchable. Preserve artwork, opacity, sizing, archives, schedules, and game rules; soften the palette rather than fading the tile/photo backing or adding sticker outlines. The pastel revision passes all 10 validator checks and 7 regression tests, with actual-size Edge review of all five boards.
+
+**Ground the memories, not assumptions:** the guides identify the relevant photo numbers and distinguish observed details from original supporting motifs. A suitcase, display counter, towel, pool ladder, cushion stack, or hanging H/F sign can support the pictured setting without claiming those exact possessions or activities were photographed. Do not infer ice-cream flavours, favourite foods, airline routes, purchases, resort names, a celebration, or a daily routine. The shoulder-rest illustration is a simplified pose, not a detailed portrait; the blanket reference does not identify other people in the photo. Copy no brand marks, passenger data, or shop logos.
+
+**Keep the visual vocabulary separate:** travel uses runway dashes, cabin seams, overhead compartments, and window mullions. Desserts use waffle weaving, layered cake, piped edges, and display glass rather than another dinner plate. The holiday uses angular light refractions, reed shade, asymmetric pool coping, and loungers rather than Nile waves or a rain umbrella. Comfort uses quilt stitches, pinched pillow piping, turned fabric, and padded seat wings rather than stars and moons. The detour uses lock timber, a receding glazed arcade, cobble fans, and shop-sign brackets rather than repeating the archived UK landmarks and awning.
+
+The five former place themes moved unchanged to the top of `ARCHIVED_THEMES`, raising the archive from 26 to 31. Their definitions, artwork, center labels, and authored guides remain intact. The separate five-theme birthday schedule and all photo-selection state are unchanged.
+
+**Verification completed December 1, 2026:** all 10 validator checks and all 7 renderer/gameplay regression tests pass. Isolated Edge checks exercised all five themes at 390px and 1280px widths: 25 tiles, 13 guide cards, guide/back navigation, no horizontal overflow, center-label SVG bounds, matching to completion, the 25-piece animated photo reveal, and reset. The final dessert-counter refinement was rechecked through both viewport gameplay paths. Artwork was visually reviewed alone and with frames/corners at 70px and 100px tile sizes. A deterministic baseline comparison confirmed all 31 archived definitions, guides, center renderings, and 3,348 foreground/background combinations remain unchanged, as do the scheduled birthday definitions. Browser tests used disposable profiles and a mock photo endpoint; real photo state was not advanced.
+
+### Archived Places-in-Our-Story Collection
+
+The former rotation was five places connected to your story, not a generic country/flag collection:
 
 | Theme | Rendering style | Background identity | Center illustrations |
 |-------|-----------------|---------------------|----------------------|
@@ -151,7 +177,7 @@ The active rotation is five places connected to your story, not a generic countr
 | UK: Remember Us Here? | Standard | Cherry peach, pale denim, butter yellow | Tour bus, Big Ben clock tower, Harrods-inspired facade, London Bridge |
 | Egypt: You, Me & Ancient Wonders | Standard | Sand gold, Nile aqua, sunset rose | Pyramids, museum, river-tour boat, Al Jami al-Anwar courtyard fountain |
 
-All five retain `highContrast: true`, `softIllustration: true`, and use `showThemeName: true` around the unchanged H/F center. There are 80 new renderer cases and 55 authored motif explanations, rendered as 13 guide cards per theme. Backgrounds, frames, centers, and corners have location-specific geometry rather than numeric variations of one generic helper.
+All five retain `highContrast: true`, `softIllustration: true`, and use `showThemeName: true` around the unchanged H/F center. The collection introduced 80 renderer cases and 55 authored motif explanations, rendered as 13 guide cards per theme. Backgrounds, frames, centers, and corners have location-specific geometry rather than numeric variations of one generic helper.
 
 The UK guide includes the bus tour, Harrods, London Bridge, clock tower/Big Ben, and Ferris wheel references. The London Eye appears through an airy frame and capsule corners rather than recycling the archived fairground wheel center. London Bridge is drawn as a low deck on piers, not confused with Tower Bridge; Big Ben and the clock tower are one motif, not two landmarks.
 
@@ -159,7 +185,7 @@ Egypt includes a respectful zari mubarak lattice frame and Al Jami al-Anwar arca
 
 Keep personal references grounded in supplied details. Auckland represents studying, not an assumed graduation; Seattle and Mumbai are companion home-city themes, not claims about commutes or sightseeing. Guide copy distinguishes place symbols from confirmed shared trips. Harrods has no copied logo, wordmark, or claim about purchases.
 
-The former five date themes below moved unchanged into `ARCHIVED_THEMES`, bringing the archive to 26 themes. Their renderer cases and authored guides remain available; all scheduled birthday themes are unchanged.
+When the place collection was introduced, the former five date themes below moved unchanged into `ARCHIVED_THEMES`, bringing the archive to 26 themes at that time. Archiving the places later raised the total to 31. Their renderer cases and authored guides remain available; all scheduled birthday themes are unchanged.
 
 **Verification completed November 20, 2026:** all 10 validator checks and all 6 renderer/gameplay regression tests pass. Isolated Edge checks covered all five active themes at 390px and 1280px viewport widths: 25 tiles, 13 guide cards, guide navigation, no horizontal overflow, complete matching, animated photo reveal, and reset. The browser checks used a mock photo endpoint and disposable browser contexts, without changing real photo state. Revised artwork was visually checked alone and with frames/corners; all five full center titles were visually checked at 70px and 100px tile sizes and every text element passed browser SVG bounds checks. A deterministic comparison also confirmed historical artwork and guides were unchanged across 3,348 foreground/background combinations.
 
@@ -676,7 +702,7 @@ node --test tools\tiles-renderer.test.js
 | boardBg validation | Missing boardBg property | Add `boardBg: { pattern: 'solid', color: '#hex' }` |
 | Orphan cases | Cases in renderer with no theme using them | Warning only — OK for archived themes. Ignore. |
 
-**The renderer regression tests must also pass.** They cover soft/legacy scaling, active and scheduled foreground variants across all backgrounds, guide coverage for exactly 11 motif identifiers, archived opt-in named centers, current theme-title centers with escaped text and unchanged H/F monograms, and three complete generated boards per active theme through matching and reset. The engine test proves solvability; browser checks are still needed for the animated photo reveal and actual title bounds.
+**The renderer regression tests must also pass.** They cover soft/legacy scaling, active and scheduled foreground variants across all backgrounds, guide coverage for exactly 11 motif identifiers, archived opt-in named centers, current and archived theme-title centers with escaped text and unchanged H/F monograms, balanced/wrapped natural-language titles without invented punctuation, and three complete generated boards per active theme through matching and reset. The engine test proves solvability; browser checks are still needed for the animated photo reveal and actual title bounds.
 
 Archived renderer cases intentionally remain available for reactivation, so orphan-case warnings are expected. Do not delete historical artwork merely to eliminate warnings; distinguish these from failed checks or missing coverage for an active theme.
 
@@ -930,9 +956,9 @@ The first approved reference implementation is `Stadium Stickers` in `engine.js`
 
 1. Open `engine.js`.
 
-2. Find the `THEMES` array (starts at `const THEMES = [`, line 13).
+2. Find the active array by its `const THEMES = [` declaration, not a remembered line number.
 
-3. Find the `ARCHIVED_THEMES` array (starts at `const ARCHIVED_THEMES = [`, below THEMES).
+3. Find the archive by its `const ARCHIVED_THEMES = [` declaration.
 
 4. For each theme to archive:
    - **Cut** the entire theme object (from `{` to `},`) out of the `THEMES` array
@@ -1183,7 +1209,7 @@ On each game start, `getDailyPhotoURL()` checks if today's date differs from the
 
 **`update-photos.ps1`** scans the `photos/` folder for image files, sorts by name, and writes `manifest.json` as a JSON array of filenames. The sequential naming (`photo-01.jpg`, `photo-02.jpg`, ...) ensures the order in the manifest matches the intended reveal order.
 
-**Current inventory:** 62 photos → approximately 2 months of daily reveals.
+**Current inventory:** 75 manifest-listed photos → approximately 2.5 months of daily reveals.
 
 ### Usage Tracking & Stats
 

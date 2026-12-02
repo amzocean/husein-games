@@ -96,8 +96,8 @@ test('named center keepsakes are opt-in and retain the original monogram', () =>
   assert.match(legacy, /class="center-heart"/);
 });
 
-test('current center titles replace names without changing the H/F heart', () => {
-  for (const theme of engine.THEMES) {
+test('current and archived center titles replace names without changing the H/F heart', () => {
+  for (const theme of [...engine.THEMES, ...engine.ARCHIVED_THEMES].filter(item => item.showThemeName)) {
     const svg = renderer.createCenterHeartSVG(theme).innerHTML;
     assert.doesNotMatch(svg, />Husein<\/text>|>Fatema<\/text>/);
     assert.match(svg, />h<\/text>/);
@@ -105,7 +105,7 @@ test('current center titles replace names without changing the H/F heart', () =>
     assert.match(svg, /class="center-heart"/);
     const labels = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)]
       .map(match => match[1].replace(/&amp;/g, '&')).filter(text => text !== 'h' && text !== 'f');
-    assert.equal(labels[0] + ': ' + labels.slice(1).join(' '), theme.name);
+    assert.equal(theme.name.includes(':') ? labels[0] + ': ' + labels.slice(1).join(' ') : labels.join(' '), theme.name);
     const legacy = renderer.createCenterHeartSVG({ ...theme, showThemeName: false }).innerHTML;
     assert.doesNotMatch(legacy, /font-size="14"/);
     assert.match(legacy, /class="center-heart"/);
@@ -113,6 +113,22 @@ test('current center titles replace names without changing the H/F heart', () =>
   const escaped = renderer.createCenterHeartSVG({ ...engine.THEMES[0], name: '<Trip>: You & Me' }).innerHTML;
   assert.match(escaped, /&lt;Trip&gt;/);
   assert.match(escaped, /You &amp; Me/);
+});
+
+test('natural-language center titles wrap around the monogram without adding punctuation', () => {
+  for (const name of ['Window Seat Beside You', 'Five More Minutes', 'There\'s Always Room for Dessert', 'Shall We Take a Little Detour?', 'A Longer Title That Needs More Than Two Short Lines', '<You> & Me']) {
+    const svg = renderer.createCenterHeartSVG({ ...engine.THEMES[0], name, showThemeName: true }).innerHTML;
+    const labels = [...svg.matchAll(/<text x="50" y="(\d+)"[^>]*>([^<]*)<\/text>/g)];
+    assert.ok(labels.some(label => Number(label[1]) <= 21), `${name}: missing upper label`);
+    assert.ok(labels.some(label => Number(label[1]) >= 81), `${name}: missing lower label`);
+    assert.ok(labels.every(label => label[2].replace(/&(?:lt|gt|amp);/g, '_').length <= 18), `${name}: unwrapped label`);
+    assert.equal(labels.map(label => label[2].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')).join(' '), name);
+    assert.match(svg, /class="center-heart"/);
+    assert.doesNotMatch(svg, /font-size="14"/);
+  }
+  const balanced = renderer.createCenterHeartSVG({ ...engine.THEMES[0], name: 'Window Seat Beside You', showThemeName: true }).innerHTML;
+  assert.match(balanced, />Window Seat<\/text>/);
+  assert.match(balanced, />Beside You<\/text>/);
 });
 
 test('every active theme can be matched through to a complete photo reveal', () => {
