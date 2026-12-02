@@ -18,7 +18,7 @@ This is a personal game portal built for Husein and Fatema — a romantic-themed
 **What a new session needs to know immediately:**
 - Photo Tiles currently rotates the Little Moments collection: Window Seat Beside You, There's Always Room for Dessert, No Plans, Just Us, Five More Minutes, and Shall We Take a Little Detour? The place collection and its predecessors are preserved as 31 archived themes; scheduled birthday themes remain separate. Each theme needs 16 SVG renderer cases and 11 authored motif explanations. Read the [current collection and creation playbook](public/tiles/DOCUMENTATION.md#theme-lifecycle--creation-guide) before theme work, including grounded photo references, naming/personalization rules, and rendering flags.
 - Tiles personalization should follow confirmed preferences and supplied visual references, not assumptions. When replacing a motif, update its related accents, textures, identifiers, guide copy, and collection documentation together while preserving archived artwork. Keep the h❤f center monogram; optional theme-title labels must fit at phone tile size.
-- Photo Cabo lives in `lib/photoCabo/` and `public/photo-cabo/`, isolated in Socket.IO namespace `/photo-cabo`. Its engine is authoritative: never send unknown card values to either browser. One shared table has two token-protected seats, no spectators, and a 15-minute idle reset; the photo-to-number mapping is public, but hidden slot values are not. Run `npm run photo-cabo:test` for its rule/room tests.
+- Photo Cabo lives in `lib/photoCabo/` and `public/photo-cabo/`, isolated in Socket.IO namespace `/photo-cabo`. Its engine is authoritative: never send unknown card values to either browser. One shared table has two token-protected seats, no room-code entry or spectators, and a 15-minute idle reset even when both players are connected. Fourteen random photos map to 0–13 for an entire match, not a single round. Results must explicitly name the winner and prominently show both raw card totals, separately from penalties and awarded points. Run `npm run photo-cabo:test` for engine, room, and result-UI regressions.
 - Ludo's server logic has **5 separate code paths** that complete a token move. Any change to post-move behavior (extra turns, win checks, captures) MUST be applied to all 5. This is the #1 source of Ludo bugs (see [Ludo docs](public/ludo/DOCUMENTATION.md)).
 - The site runs on Render free tier — no persistent storage, auto-deploys on push to `main`, 30s cold starts.
 - Git pushes use the **browser-based credential manager** (personal GitHub account `amzocean`). The `gh` CLI is linked to a work account — do NOT use it for this repo.
@@ -39,7 +39,7 @@ When updating this documentation: don't just record WHAT changed. Record WHY, wh
 |----------|----------|--------|
 | This file | `DOCUMENTATION.md` | Project architecture, deployment, shared infrastructure, common tasks |
 | Photo Tiles | `public/tiles/DOCUMENTATION.md` | Active Little Moments collection, archived/scheduled themes, SVG rendering, naming/personalization, creation and validation playbook |
-| Photo Cabo | `public/photo-cabo/DOCUMENTATION.md` | Standard Cabo mechanics, shared-table protocol, hidden-information boundaries, photo-card design, idle reset, reconnect and test guidance |
+| Photo Cabo | `public/photo-cabo/DOCUMENTATION.md` | Create/join/start flow, photo mapping, group exchanges, scoring/result display, shared-table protocol, idle reset, privacy, reconnect and regression guidance |
 | Ludo | `public/ludo/DOCUMENTATION.md` | Multiplayer logic, 5 code paths, Socket.IO events, Ludo bug fixes |
 | H♥F Deal | `public/cards/DOCUMENTATION.md` | Card game rules, pending action state machine, rent payment flow, bug fixes |
 | Valentines | `public/valentines/DOCUMENTATION.md` | Level config, customization |
@@ -54,6 +54,7 @@ When updating this documentation: don't just record WHAT changed. Record WHY, wh
 - **Live URL**: https://huseinlovesyou.com (custom domain) / https://husein-games.onrender.com (Render direct)
 - **Render dashboard**: https://dashboard.render.com (free tier, auto-deploys on push to main)
 - **Tiles validator**: `node validate-themes.js` — run before every tiles commit (10 checks, all must pass)
+- **Photo Cabo tests**: `npm run photo-cabo:test` — engine, single-table lifecycle, privacy, idle reset, and winner/card-total presentation
 - **⚠️ DO NOT modify gh CLI auth** — `gh` is linked to work account `huseinm_microsoft`. Git pushes use browser-based credential manager.
 
 ---
@@ -61,8 +62,8 @@ When updating this documentation: don't just record WHAT changed. Record WHY, wh
 ## 4. Architecture Overview
 
 Single Node.js process serving everything:
-- **Express** serves static files from `public/` (landing page + 4 games)
-- **Socket.IO** provides real-time multiplayer for Ludo (`/ludo`), H♥F Deal (`/cards`), and private Photo Cabo (`/photo-cabo`) namespaces
+- **Express** serves static files from `public/` (landing page, games, and personal tools)
+- **Socket.IO** provides real-time multiplayer in independent Ludo (`/ludo`), H♥F Deal (`/cards`), and Photo Cabo (`/photo-cabo`) namespaces; Cabo's public table availability is separate from its private per-player game state
 - Deployed on **Render.com free tier** (spins down after 15min of no HTTP requests, ~30s cold start)
 
 ```
@@ -73,6 +74,9 @@ husein-games/
 ├── DOCUMENTATION.md       # This file — project-wide docs
 ├── validate-themes.js     # Pre-commit validator for tiles themes
 ├── lib/
+│   ├── photoCabo/          # Authoritative Photo Cabo rules and shared-table service
+│   │   ├── game.js
+│   │   └── rooms.js
 │   ├── shared/             # Shared production helpers
 │   │   ├── tilesPhotos.js    # Tiles photo path allowlist (manifest-backed)
 │   │   └── openaiImagesClient.js  # OpenAI images/edits HTTP client + response-shape checks
@@ -86,6 +90,7 @@ husein-games/
 │       ├── router.js               # Express router: login/logout/session/options/generate
 │       └── selftest.js              # Self-test suite (zero external calls)
 ├── tools/
+│   ├── photo-cabo.test.js  # Cabo engine, rooms, privacy, idle reset, and result-UI tests
 │   └── start-rida-local.ps1 # DPAPI-backed local Rida Studio launcher
 └── public/
     ├── index.html          # Landing page with game cards
@@ -105,6 +110,11 @@ husein-games/
     │   ├── photos/
     │   ├── manifest.json
     │   └── sw.js
+    ├── photo-cabo/         # Two-phone photo-card game, one shared code-free table
+    │   ├── DOCUMENTATION.md
+    │   ├── index.html
+    │   ├── style.css
+    │   └── app.js
     ├── ludo/               # Ludo board game (2-4 player multiplayer)
     │   ├── DOCUMENTATION.md
     │   └── index.html
@@ -238,9 +248,9 @@ For visual review of a specific opened moment, add `&open=1&step=1` through
 
 1. **In-memory game state**: Render process restart loses the game. No persistence layer. Free tier can restart anytime (though Socket.IO heartbeats prevent idle shutdown while connected).
 
-2. **Single game at a time**: Only one Ludo game and one H♥F Deal game can run globally. By design — "not very sophisticated, just have one game running at any point."
+2. **Single game at a time, per multiplayer game**: One Ludo game, one H♥F Deal game, and one Photo Cabo table can each run globally, independently of the others. Cabo follows the same discoverable create/join/start pattern, not multiple room-code tables.
 
-3. **No authentication**: Players identified by UUID sessionId stored in localStorage (`ludo_session` / `cards_session`). Refreshing reloads sessionId from localStorage; `visibilitychange` handles tab suspension.
+3. **No account sign-in**: Ludo and H♥F Deal identify players by UUID sessionId stored in localStorage (`ludo_session` / `cards_session`). Refreshing reloads sessionId from localStorage; `visibilitychange` handles tab suspension. Photo Cabo instead uses a private random reconnect token saved in `photo-cabo-seat`; do not broadcast it or replace it with a publicly discoverable room identifier.
 
 4. **Winner display shows player name**: If a player names themselves "2", it shows "2 wins!" — this is correct behavior, not a bug.
 
@@ -286,6 +296,19 @@ const TURN_SKIP_DELAY = 1500;              // Pause before auto-skipping unmovab
 const DISCONNECT_GRACE = 15 * 60 * 1000;   // Grace period for socket drops
 const AUTO_PLAY_DELAY = 60 * 1000;         // Auto-play idle player's turn
 ```
+
+### Work on Photo Cabo
+
+Open `/photo-cabo/` on the running server. The first player creates the table, the second taps Join, and the host starts. Do not add code-entry or invite-copy steps. A third browser only sees availability, never a spectator view.
+
+Run `npm run photo-cabo:test` for Cabo changes. When shared photo behavior is involved, also run:
+```powershell
+node --test tools\photo-cabo.test.js tools\tiles-renderer.test.js
+```
+
+The idle and disconnect constants are in `lib/photoCabo/rooms.js`, not the Ludo section of `server.js`. No accepted action for 15 minutes resets the table even with both players online; reconnecting does not renew activity. Backend changes require restarting the server and lose its in-memory table; static UI changes require refreshing the page.
+
+See the [Cabo play flow](public/photo-cabo/DOCUMENTATION.md#playing-together), [result-display contract](public/photo-cabo/DOCUMENTATION.md#reading-the-round-result), and [design/bug-fix rationale](public/photo-cabo/DOCUMENTATION.md#design-decisions-and-regressions-to-avoid) before changing lobby, scoring presentation, or reconnection behavior.
 
 ---
 

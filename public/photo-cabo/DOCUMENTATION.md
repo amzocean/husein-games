@@ -2,12 +2,24 @@
 
 Two players on separate phones share one discoverable table, like Ludo. The first player creates it; the second opens Photo Cabo and taps Join; the host starts when both are connected. No room codes, invitations, or spectators. The existing photos are the actual numbered card faces, not a board background or a memory quiz. The interface and card backs are original; no commercial Cabo illustrations, logos, or rulebook text are copied.
 
+## Playing together
+
+1. Both players open `/photo-cabo/` on the same server, from their own phones or browsers.
+2. With no existing table, the first player enters their name and taps **Make our table**.
+3. The second player's page automatically offers **Join our table**. They enter their own name and join without copying anything.
+4. The host's **Deal our little memories** button becomes available when both players are connected.
+5. Each player privately peeks at two cards and taps **Tuck them away**. Turns begin after both are ready.
+
+When both seats are occupied, other visitors see a full-table or game-in-progress message, with no join/create action and no cards. An offline seat is reserved, not made available to a third player.
+
+A guest leaving before the deal frees their chair. The host leaving, or either player explicitly leaving a started match, closes the table for both. Refreshing instead resumes the same seat from locally saved credentials. Both players must agree to each next round or rematch; neither can silently advance the other's game.
+
 ## Files and integration
 
 - `lib/photoCabo/game.js`: authoritative, transport-independent game engine and player-specific views.
 - `lib/photoCabo/rooms.js`: single shared table, public availability, reconnect credentials, Socket.IO validation, cleanup, and private delivery.
 - `public/photo-cabo/index.html`, `style.css`, `app.js`: mobile-first lobby, photo cards, prompts, actions, results, original rules summary, and optional synthesized sounds.
-- `tools/photo-cabo.test.js`: dependency-free engine and room tests. Run `npm run photo-cabo:test`.
+- `tools/photo-cabo.test.js`: dependency-free engine, room, and result-UI tests. Run `npm run photo-cabo:test`.
 - `server.js`: attaches the `/photo-cabo` namespace. There are no changes to the older Ludo or Deal game engines.
 - `public/index.html`: game-room entry.
 
@@ -33,13 +45,37 @@ The game uses standard second-edition Cabo mechanics, with original explanatory 
 - Someone exceeding 100 ends the match. Lowest cumulative score wins; tied totals use the latest round's points, with a remaining exact tie shared.
 - Both players confirm the next round or rematch. A rematch resets scores and selects a fresh photo album.
 
+### Exchanging a matching group
+
+After drawing, tap two or more of your own cards, then **Trade 2 matching cards** (or the selected count). The selected cards must match **each other**; the newly drawn card does not need to match them.
+
+For example, exchanging two 5s for a drawn 2 removes both 5s and keeps one 2, shrinking a four-card hand to three. If the selected cards are different numbers, they stay in the hand face up and the drawn card is added. A failed attempt with three or more selected cards also adds one unseen deck card, if available.
+
+This is a turn-based exchange after drawing, not an extra out-of-turn discard or a way to remove a group without taking a replacement card.
+
+## Reading the round result
+
+The result panel appears **above the revealed cards**, not below the entire table. It contains:
+
+- An explicit **"[Name] wins the round!"** headline, or a clear tie announcement. The final round instead names the overall match winner.
+- Both players' names and large **Card total** numbers: the raw sums of their revealed cards.
+- Separate awarded **round points** and cumulative **match total**, with any Cabo penalty or once-only 100-point reset explained.
+- A highlighted winning player and a **Round winner**, **Match winner**, or **Joint winner** label.
+- Next-round/rematch voting, followed by the expandable round-by-round scrapbook. Both hands remain visible below for inspection.
+
+Card total and round points are not interchangeable. For example, with card totals of 27 and 18, a failed Cabo call by the 27-point player awards 37 round points to that player and 18 to their opponent. The 18-point player wins the round. Conversely, a successful caller's raw card total is still displayed even though their awarded round points are zero. Moonshot can likewise make the higher raw card total win.
+
+The lowest awarded round points determine the round winner. The overall match winner comes from the server's cumulative-score/tiebreak result, so the final match winner need not have the smallest hand in that last round.
+
+Each result scrolls into view and its heading receives keyboard/screen-reader focus once. Open rules or confirmation dialogs are not interrupted; presentation waits until they close. Readiness updates do not repeatedly jump the page or replay celebrations. Reduced-motion preferences disable smooth scrolling and animated hearts.
+
 ## Photo design and performance
 
 At match creation, 14 distinct existing manifest-listed photos are randomly assigned to values 0–13. Each value keeps its photo throughout that match, including repeated cards in the deck. This gives pictures the same recognition/memory role as repeated numbered illustrations without assigning personal meaning, quality, or preference to a number.
 
-Faces use edge-to-edge photos, a quiet dark contrast gradient, large opposing corner numbers, and small power labels. Hidden backs are identical rose/cream patterns with an H/F heart; they contain no photo, value-specific style, or revealing accessible label. The table uses soft blush, sage, and lilac, plain-language next-step prompts, visible selection states, a confirmation before calling Cabo, gentle optional audio, and reduced-motion-aware celebrations.
+Both players see the same mapping: every 7, for example, uses the same photo. New rounds keep it unchanged so the pictures can be learned. A new match or mutually agreed rematch randomizes the selection and assignments again; photos may overlap with a previous match, and a completely disjoint album is not guaranteed.
 
-Round results appear above the cards with an explicit named winner (or tie) and a highlighted winning player. Both players' raw card totals are large and labeled; awarded round points, Cabo penalties, and cumulative match totals are separate. The lowest awarded round points determine the round winner; a finished match uses the server's cumulative-score winner instead. Each new result is brought into view and its heading focused once, waiting for any open dialog to close and never repeating on readiness updates. Reduced motion disables smooth scrolling and heart animations. Both revealed hands remain below for inspection.
+Faces use edge-to-edge photos, a quiet dark contrast gradient, large opposing corner numbers, and small power labels. Hidden backs are identical rose/cream patterns with an H/F heart; they contain no photo, value-specific style, or revealing accessible label. The table uses soft blush, sage, and lilac, plain-language next-step prompts, visible selection states, a confirmation before calling Cabo, gentle optional audio, and reduced-motion-aware celebrations.
 
 Only authorized visible faces trigger photo loads. Compressed-image blob URLs are shared by URL and backed by `fetch(..., {cache: 'force-cache'})`; re-rendering a turn does not repeat large photo downloads. New albums retain intersecting photos, abort obsolete loads, and revoke unused blob URLs. Photos are decoded only when shown. An unavailable photo never hides the card's number or prevents play.
 
@@ -74,10 +110,30 @@ The table resets after **15 minutes without an accepted game action**, even if b
 
 Cleanup runs every 30 seconds, and every new connection/request also checks expiry before allowing changes. Resetting ends the match, clears both seats, notifies connected players, and makes Create available to everyone again. The UI explains the timeout in the welcome screen, lobby, table footer, and rules.
 
+## Design decisions and regressions to avoid
+
+- **One shared table, not a room-code workflow.** Code sharing was unnecessary friction for this two-person game. Discovery may broadcast availability and the host's name, but never per-player game state. Reject a second create or a third join on the server as well as hiding the UI controls.
+- **Cute presentation must not obscure the outcome.** Generic headings such as "Every picture tells a story" and a result card below both hands made the winner easy to miss. Keep the explicit winner headline and both card totals together above the board. Preserve the soft palette rather than compensating with loud colors.
+- **Celebrate the actual winner, not only a zero score.** A player can win with nonzero awarded points when their opponent misses Cabo. Use the same winner calculation for the headline, score highlight, and celebration, and use the server's winner list for completed matches.
+- **Reconnect must survive an interrupted request.** An old in-flight callback must not keep the client busy and block automatic resume. `operationId` invalidates stale operations on disconnect; old acknowledgements cannot overwrite newer UI state.
+- **Idle means no accepted actions, not no connection.** Socket heartbeats and automatic reconnects must not keep an abandoned table alive. Reset also closes stale confirmation dialogs so an old confirmation cannot act on a fresh table.
+
 ## Validation
 
 `npm run photo-cabo:test` covers private initial peeks/draws/powers, discard restrictions, matching/mismatching group exchanges, last-card resolution, blind swaps, Cabo scoring and ties, Moonshot, once-only 100 resets, next-round voting, invalid-action atomicity, single-table discovery/capacity, code-free joining, spectator rejection, guest departure, duplicate/stale requests, reconnect credentials, offline pauses, and idle/disconnect expiration.
 
 Client result tests also cover explicit winners/ties, both card totals versus awarded points, final match winners, nonzero-score celebrations, once-only focus/scroll, reduced motion, and deferral until dialogs close.
 
-For browser checks use disposable browser profiles and an isolated server, never a running shared table. Exercise two separate browser contexts with mobile and desktop sizes. Confirm the DOM and each socket's state lack unknown faces, a disconnect/resume preserves the hand, both players can finish a round and vote onward, and the original photo state is unchanged.
+For changes that touch shared photo behavior, run the focused combined suite:
+```powershell
+node --test tools\photo-cabo.test.js tools\tiles-renderer.test.js
+```
+
+For browser checks use disposable profiles and an isolated server, never a running shared table. Exercise two player contexts and a third non-player context at phone and desktop widths. Confirm:
+
+- Create/join availability updates live, only the host can start, and the third browser receives neither a seat nor game state.
+- Unknown hand values are absent from both DOM and socket payloads; a disconnect/reload preserves the same hand and private partial peeks.
+- A complete round names the same winner on both phones, shows the raw card totals separately from awarded points, and supports mutual next-round/rematch votes.
+- A nonzero-score winner is highlighted and celebrated; readiness updates do not refocus/re-scroll; an open dialog defers the announcement until closed.
+- A waiting or connected active table resets after the idle deadline and becomes creatable again. Use an isolated test clock for expiry checks, not a shared live table.
+- Reduced motion and narrow screens work, and the original photo-selection state is unchanged.
