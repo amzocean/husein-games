@@ -203,6 +203,7 @@ function fakeNamespace() {
   const namespace = {
     sockets: new Map(),
     on(event, handler) { this[event] = handler; },
+    emit(event, payload) { for (const socket of this.sockets.values()) socket.emit(event, payload); },
     to(id) { return { emit: (event, payload) => namespace.sockets.get(id)?.emit(event, payload) }; },
     connect(id) {
       const socket = {
@@ -216,6 +217,7 @@ function fakeNamespace() {
         },
         disconnect() { namespace.sockets.delete(id); this.handlers.disconnect?.(); },
         state() { return this.messages.filter(message => message.event === 'state').at(-1)?.payload; },
+        table() { return this.messages.filter(message => message.event === 'table').at(-1)?.payload; },
       };
       namespace.sockets.set(id, socket);
       namespace.connection(socket);
@@ -225,17 +227,25 @@ function fakeNamespace() {
   return namespace;
 }
 
-test('private rooms isolate tables, hide tokens/cards, reject spectators, and deduplicate moves', t => {
+test('one discoverable table supports code-free joining, rejects extra games/spectators, and keeps moves private', t => {
   const namespace = fakeNamespace();
   const service = attach(namespace, { photos });
   t.after(service.close);
   const a = namespace.connect('a'), b = namespace.connect('b'), outsider = namespace.connect('c');
+  assert.deepEqual(outsider.table(), { status: 'empty', host: null });
+  assert.equal(b.request('join', { name: 'F' }).ok, false);
   const host = a.request('create', { name: 'H' });
-  const guest = b.request('join', { name: 'F', code: host.code });
+  assert.deepEqual(outsider.table(), { status: 'waiting', host: 'H' });
+  assert.equal(outsider.request('create', { name: 'Elsewhere' }).ok, false);
+  assert.equal(service.rooms.size, 1);
+  const guest = b.request('join', { name: 'F' });
   assert.equal(guest.ok, true);
-  assert.equal(outsider.request('join', { name: 'C', code: host.code }).ok, false);
+  assert.deepEqual(outsider.table(), { status: 'full', host: 'H' });
+  assert.equal(outsider.request('join', { name: 'C' }).ok, false);
   assert.equal(b.request('start').ok, false);
   assert.equal(a.request('start').ok, true);
+  assert.deepEqual(outsider.table(), { status: 'playing', host: 'H' });
+  assert.deepEqual(namespace.connect('late').table(), outsider.table());
   assert.ok(!JSON.stringify(a.state()).includes(guest.token));
   assert.ok(!JSON.stringify(b.state()).includes(host.token));
   assert.ok(a.state().game.hands.flat().every(slot => slot.face === null));
@@ -250,9 +260,77 @@ test('private rooms isolate tables, hide tokens/cards, reject spectators, and de
   assert.equal(b.state().game.hands[0][0].face, null);
   assert.equal(outsider.request('action', request).ok, false);
   assert.equal(a.request('action', { ...request, id: 'stale', turnNumber: 100 }).ok, false);
-  const other = outsider.request('create', { name: 'Elsewhere' });
-  assert.notEqual(other.code, host.code);
-  assert.equal(outsider.state().game, null);
+  assert.equal(outsider.request('create', { name: 'Elsewhere' }).ok, false);
+  assert.equal(outsider.state(), undefined);
+  assert.ok(outsider.messages.every(message => message.event === 'table'));
+  assert.ok(!JSON.stringify(outsider.messages).includes(host.token));
+  assert.ok(!JSON.stringify(outsider.messages).includes(host.code));
+  assert.equal(a.request('leave').ok, true);
+  assert.deepEqual(outsider.table(), { status: 'empty', host: null });
+  assert.equal(outsider.request('create', { name: 'Next host' }).ok, true);
+  assert.equal(service.rooms.size, 1);
+});
+
+test('leaving the lobby frees the guest chair, but disconnecting reserves it and prevents starting', t => {
+  const namespace = fakeNamespace();
+  const service = attach(namespace, { photos });
+  t.after(service.close);
+  const a = namespace.connect('a'), b = namespace.connect('b'), c = namespace.connect('c');
+  a.request('create', { name: 'H' });
+  assert.equal(a.request('start').ok, false);
+  b.request('join', { name: 'F' });
+  assert.equal(b.request('leave').ok, true);
+  assert.equal(c.table().status, 'waiting');
+  assert.equal(a.state().room.players[1], null);
+  const guest = c.request('join', { name: 'F' });
+  c.disconnect();
+  assert.equal(b.table().status, 'full');
+  assert.equal(b.request('join', { name: 'Intruder' }).ok, false);
+  assert.equal(a.request('start').ok, false);
+  const replacement = namespace.connect('c2');
+  assert.equal(replacement.request('resume', guest).ok, true);
+  assert.equal(a.request('start').ok, true);
+});
+
+test('15-minute idle policy resets connected tables; only real accepted actions extend it', t => {
+  let time = 0;
+  const namespace = fakeNamespace();
+  const service = attach(namespace, { photos, now: () => time, idleTimeout: 1000 });
+  t.after(service.close);
+  const a = namespace.connect('a'), b = namespace.connect('b'), outsider = namespace.connect('c');
+  const host = a.request('create', { name: 'H' });
+  time = 900;
+  assert.equal(b.request('join', { name: 'F' }).ok, true);
+  time = 1800;
+  assert.equal(a.request('start').ok, true);
+  const game = service.rooms.get(host.code).game;
+  const move = {
+    id: 'real-peek', roundId: game.roundId, turnNumber: 0,
+    action: { type: 'initial-peek', slot: game.hands[0][0].id },
+  };
+  time = 2700;
+  assert.equal(a.request('action', move).ok, true);
+  time = 3500;
+  assert.equal(a.request('action', move).ok, true);
+  assert.equal(outsider.request('join', { name: 'Intruder' }).ok, false);
+  a.disconnect();
+  const replacement = namespace.connect('a2');
+  assert.equal(replacement.request('resume', host).ok, true);
+  time = 3699;
+  service.clean();
+  assert.equal(service.rooms.size, 1);
+  time = 3700;
+  service.clean();
+  assert.equal(service.rooms.size, 0);
+  assert.ok(b.messages.some(message => message.event === 'room-closed' && message.payload.message.includes('without a move')));
+  assert.ok(replacement.messages.some(message => message.event === 'room-closed'));
+  assert.deepEqual(outsider.table(), { status: 'empty', host: null });
+  assert.equal(replacement.request('resume', host).ok, false);
+  assert.equal(outsider.request('create', { name: 'Next host' }).ok, true);
+  time = 4700;
+  assert.equal(b.request('join', { name: 'F' }).ok, false);
+  assert.equal(service.rooms.size, 0, 'a late join cannot revive an expired waiting table');
+  assert.equal(b.request('create', { name: 'Fresh host' }).ok, true);
 });
 
 test('reconnection requires the private token, pauses offline play, replaces old tabs, and expires abandoned rooms', t => {
@@ -262,7 +340,7 @@ test('reconnection requires the private token, pauses offline play, replaces old
   t.after(service.close);
   const a = namespace.connect('a'), b = namespace.connect('b');
   const host = a.request('create', { name: 'H' });
-  b.request('join', { name: 'F', code: host.code });
+  b.request('join', { name: 'F' });
   a.request('start');
   a.disconnect();
   const game = service.rooms.get(host.code).game;

@@ -32,15 +32,17 @@
       <h1>Small numbers.<br>Big poker faces.</h1>
       <p class="intro">Remember your cards, sneak a peek, and swap a little trouble. Your favourite photos are the cards.</p>
       <form id="room-form" class="room-form">
-        <label for="name">Your name</label>
-        <input id="name" name="name" maxlength="24" autocomplete="nickname" placeholder="What should we call you?" required>
-        <button id="create" type="submit" value="create" class="button primary">Make our table <span aria-hidden="true">&hearts;</span></button>
-        <div class="or"><span>or pull up a chair</span></div>
-        <label for="code">Your partner's room code</label>
-        <div class="join-row"><input id="code" name="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDEF"><button id="join" type="submit" value="join" class="button secondary">Join</button></div>
+        <p id="table-status" class="table-status" role="status">Finding your little table...</p>
+        <div id="seat-form" class="seat-form" hidden>
+          <label for="name">Your name</label>
+          <input id="name" name="name" maxlength="24" autocomplete="nickname" placeholder="What should we call you?" required>
+          <button id="create" type="submit" value="create" class="button primary" disabled>Make our table <span aria-hidden="true">&hearts;</span></button>
+          <button id="join" type="submit" value="join" class="button primary" hidden disabled>Join our table <span aria-hidden="true">&hearts;</span></button>
+        </div>
         <button id="resume" type="button" class="button text-button" hidden>Return to my table</button>
       </form>
-      <div class="welcome-notes"><span>Private room</span><span>Just the two of you</span><span>Lowest score wins</span></div>
+      <div class="welcome-notes"><span>No codes to share</span><span>Just the two of you</span><span>Lowest score wins</span></div>
+      <p class="idle-note">One shared table. After 15 minutes without a move, it resets for a fresh start.</p>
     </section>
 
     <section id="lobby" class="lobby" hidden></section>
@@ -53,7 +55,7 @@
       <section class="hand-section own-section" aria-label="Your cards"><div id="own-label" class="hand-label"></div><div id="own-hand" class="hand"></div></section>
       <div id="actions" class="actions"></div>
       <section id="results" class="results" hidden></section>
-      <p class="table-footer">Your photos, your poker face. <button id="leave-game" class="text-button">Leave table</button></p>
+      <p class="table-footer">Your photos, your poker face. <button id="leave-game" class="text-button">Leave table</button><br>15 minutes without a move resets the table.</p>
     </section>
   </main>
 
@@ -73,7 +75,8 @@
         <li>Two 12s and two 13s, and nothing else, make a Moonshot: you score zero and your partner scores 50.</li>
         <li>An empty draw pile ends the round after the current move. The lowest round score starts the next round; tied round scores pass the start to the other player.</li>
         <li>The 52-card deck has two zeros, two 13s, and four of each number from 1 to 12. Each number keeps the same photo for the entire match.</li>
-        <li>Private peeks are yours alone. A disconnected player has 15 minutes to return in the original browser; play pauses while they are away.</li>
+        <li>Private peeks are yours alone. Play pauses while a player is away; they can return in the original browser while their seat is saved.</li>
+        <li>There is one shared table and no spectators. After 15 minutes without a game action, it resets, even if both players are connected. Reconnecting does not restart this timer.</li>
       </ul>
     </details>
     <p class="fine-print">A personal photo-card game using standard Cabo mechanics, with original design and your existing photos. Not affiliated with the publisher.</p>

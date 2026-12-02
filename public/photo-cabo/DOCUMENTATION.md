@@ -1,17 +1,17 @@
 # Photo Cabo
 
-Two players on separate phones, joining through a private six-character room code. The existing photos are the actual numbered card faces, not a board background or a memory quiz. The interface and card backs are original; no commercial Cabo illustrations, logos, or rulebook text are copied.
+Two players on separate phones share one discoverable table, like Ludo. The first player creates it; the second opens Photo Cabo and taps Join; the host starts when both are connected. No room codes, invitations, or spectators. The existing photos are the actual numbered card faces, not a board background or a memory quiz. The interface and card backs are original; no commercial Cabo illustrations, logos, or rulebook text are copied.
 
 ## Files and integration
 
 - `lib/photoCabo/game.js`: authoritative, transport-independent game engine and player-specific views.
-- `lib/photoCabo/rooms.js`: independent room map, reconnect credentials, Socket.IO validation, cleanup, and private delivery.
+- `lib/photoCabo/rooms.js`: single shared table, public availability, reconnect credentials, Socket.IO validation, cleanup, and private delivery.
 - `public/photo-cabo/index.html`, `style.css`, `app.js`: mobile-first lobby, photo cards, prompts, actions, results, original rules summary, and optional synthesized sounds.
 - `tools/photo-cabo.test.js`: dependency-free engine and room tests. Run `npm run photo-cabo:test`.
 - `server.js`: attaches the `/photo-cabo` namespace. There are no changes to the older Ludo or Deal game engines.
 - `public/index.html`: game-room entry.
 
-The server must be restarted after backend changes. Like the other multiplayer games, rooms exist only in this Node process; a Render restart loses them. Static client assets use the existing Express static server and Socket.IO browser bundle; no new dependencies, build step, external fonts, AI image generation, or image duplication are required.
+The server must be restarted after backend changes. Like the other multiplayer games, the table exists only in this Node process; a Render restart loses it. Static client assets use the existing Express static server and Socket.IO browser bundle; no new dependencies, build step, external fonts, AI image generation, or image duplication are required.
 
 ## Rules implemented
 
@@ -53,19 +53,27 @@ Client events (all acknowledge `{ok, error?}`):
 
 | Event | Payload | Purpose |
 |---|---|---|
-| `create` | `name` | Create one private two-seat table |
-| `join` | `name, code` | Claim the unoccupied guest seat before the match |
+| `create` | `name` | Create the shared two-seat table only if none exists |
+| `join` | `name` | Claim the shared table's unoccupied guest seat before the match |
 | `resume` | `code, token` | Reclaim an existing seat, replacing only its prior namespace connection |
 | `start` | empty object | Host starts after both players connect |
 | `action` | `id, roundId, turnNumber, action` | Validated player move |
 | `leave` | empty object | Leave a waiting guest seat, or close a running table |
 
-Server events: private `state`, `room-closed`, and `session-replaced`. Reconnect tokens are cryptographically random and appear only in the owning request acknowledgement, never broadcasts, invite URLs, logs, or another player's state. Credentials are saved locally for reload/reconnect. Duplicate action IDs are ignored; old round/turn contexts are rejected. The socket's assigned seat, never a submitted seat field, controls authorization.
+The public `table` event reports only availability (`empty`, `waiting`, `full`, or `playing`) and the host's name. It is sent on connection and whenever availability changes. Non-players receive no game state and cannot spectate, start a second table, or take an occupied/offline seat.
 
-Play pauses while a player is offline. The original browser may rejoin for 15 minutes; cleanup then expires the table and tells the remaining player. A second tab reclaiming a seat disconnects only that old Photo Cabo namespace, not unrelated games. There are at most 100 simultaneous tables and a per-socket event-rate limit.
+Other server events: private `state`, `room-closed`, and `session-replaced`. Reconnect tokens are cryptographically random and appear only in the owning request acknowledgement, never broadcasts, URLs, logs, or another player's state. An internal table identifier (`code`) remains in saved reconnect credentials for compatibility with existing seats, but it is never entered, displayed, or needed to join. Credentials are saved locally for reload/reconnect. Duplicate action IDs are ignored; old round/turn contexts are rejected. The socket's assigned seat, never a submitted seat field, controls authorization.
+
+Play pauses while a player is offline. Their seat is reserved for up to 15 minutes, subject to the idle reset below. A second tab reclaiming a seat disconnects only that old Photo Cabo namespace, not unrelated games. Requests have a per-socket event-rate limit.
+
+### Idle reset
+
+The table resets after **15 minutes without an accepted game action**, even if both players are connected. Creating, joining, starting, making a move (including initial peeks and next-round/rematch votes), or a guest leaving a waiting table refreshes activity. Reconnects, page loads, duplicate actions, invalid requests, and background socket traffic do not. This applies to waiting lobbies, active rounds, and finished matches.
+
+Cleanup runs every 30 seconds, and every new connection/request also checks expiry before allowing changes. Resetting ends the match, clears both seats, notifies connected players, and makes Create available to everyone again. The UI explains the timeout in the welcome screen, lobby, table footer, and rules.
 
 ## Validation
 
-`npm run photo-cabo:test` covers private initial peeks/draws/powers, discard restrictions, matching/mismatching group exchanges, last-card resolution, blind swaps, Cabo scoring and ties, Moonshot, once-only 100 resets, next-round voting, invalid-action atomicity, room isolation, duplicate/stale requests, reconnect credentials, offline pauses, and expiration.
+`npm run photo-cabo:test` covers private initial peeks/draws/powers, discard restrictions, matching/mismatching group exchanges, last-card resolution, blind swaps, Cabo scoring and ties, Moonshot, once-only 100 resets, next-round voting, invalid-action atomicity, single-table discovery/capacity, code-free joining, spectator rejection, guest departure, duplicate/stale requests, reconnect credentials, offline pauses, and idle/disconnect expiration.
 
 For browser checks use disposable browser profiles and an isolated server, never a running shared table. Exercise two separate browser contexts with mobile and desktop sizes. Confirm the DOM and each socket's state lack unknown faces, a disconnect/resume preserves the hand, both players can finish a round and vote onward, and the original photo state is unchanged.

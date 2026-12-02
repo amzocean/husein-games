@@ -7,7 +7,7 @@ This is a personal game portal built for Husein and Fatema — a romantic-themed
 **Games and tools:**
 - **💌 Valentines** — A love-letter puzzle adventure (single-player, fully static, 6 levels) → [Valentines docs](public/valentines/DOCUMENTATION.md)
 - **🧩 Photo Tiles** — A pattern-matching tile puzzle with five photo-inspired Little Moments themes, plus a separate birthday schedule (single-player, SVG-rendered) → [Photo Tiles docs](public/tiles/DOCUMENTATION.md)
-- **Photo Cabo** — A private two-phone memory/card game using the existing photos as 0–13 card designs, with Peek/Spy/Swap, standard Cabo scoring, and reconnectable room codes → [Photo Cabo docs](public/photo-cabo/DOCUMENTATION.md)
+- **Photo Cabo** — A two-phone memory/card game using the existing photos as 0–13 card designs, with Peek/Spy/Swap, standard Cabo scoring, one shared code-free table, and a 15-minute idle reset → [Photo Cabo docs](public/photo-cabo/DOCUMENTATION.md)
 - **🎲 Ludo** — Classic board game, 2-4 players, real-time multiplayer via Socket.IO with Canvas rendering → [Ludo docs](public/ludo/DOCUMENTATION.md)
 - **🃏 H♥F Deal** — A 2-player card game (simplified Monopoly Deal), collect 3 sets to win, real-time multiplayer via Socket.IO → [H♥F Deal docs](public/cards/DOCUMENTATION.md)
 - **📜 Hidaayat Ciphers** — A substitution cipher puzzle decoding wisdom quotes from Raudat Hidayaat 1, with post-solve book page reveal (single-player, no server logic) → [Hidaayat Ciphers docs](public/hidaayat-ciphers/DOCUMENTATION.md)
@@ -18,7 +18,7 @@ This is a personal game portal built for Husein and Fatema — a romantic-themed
 **What a new session needs to know immediately:**
 - Photo Tiles currently rotates the Little Moments collection: Window Seat Beside You, There's Always Room for Dessert, No Plans, Just Us, Five More Minutes, and Shall We Take a Little Detour? The place collection and its predecessors are preserved as 31 archived themes; scheduled birthday themes remain separate. Each theme needs 16 SVG renderer cases and 11 authored motif explanations. Read the [current collection and creation playbook](public/tiles/DOCUMENTATION.md#theme-lifecycle--creation-guide) before theme work, including grounded photo references, naming/personalization rules, and rendering flags.
 - Tiles personalization should follow confirmed preferences and supplied visual references, not assumptions. When replacing a motif, update its related accents, textures, identifiers, guide copy, and collection documentation together while preserving archived artwork. Keep the h❤f center monogram; optional theme-title labels must fit at phone tile size.
-- Photo Cabo lives in `lib/photoCabo/` and `public/photo-cabo/`, isolated in Socket.IO namespace `/photo-cabo`. Its engine is authoritative: never send unknown card values to either browser. Each room has two token-protected seats; the photo-to-number mapping is public, but hidden slot values are not. Run `npm run photo-cabo:test` for its rule/room tests.
+- Photo Cabo lives in `lib/photoCabo/` and `public/photo-cabo/`, isolated in Socket.IO namespace `/photo-cabo`. Its engine is authoritative: never send unknown card values to either browser. One shared table has two token-protected seats, no spectators, and a 15-minute idle reset; the photo-to-number mapping is public, but hidden slot values are not. Run `npm run photo-cabo:test` for its rule/room tests.
 - Ludo's server logic has **5 separate code paths** that complete a token move. Any change to post-move behavior (extra turns, win checks, captures) MUST be applied to all 5. This is the #1 source of Ludo bugs (see [Ludo docs](public/ludo/DOCUMENTATION.md)).
 - The site runs on Render free tier — no persistent storage, auto-deploys on push to `main`, 30s cold starts.
 - Git pushes use the **browser-based credential manager** (personal GitHub account `amzocean`). The `gh` CLI is linked to a work account — do NOT use it for this repo.
@@ -39,7 +39,7 @@ When updating this documentation: don't just record WHAT changed. Record WHY, wh
 |----------|----------|--------|
 | This file | `DOCUMENTATION.md` | Project architecture, deployment, shared infrastructure, common tasks |
 | Photo Tiles | `public/tiles/DOCUMENTATION.md` | Active Little Moments collection, archived/scheduled themes, SVG rendering, naming/personalization, creation and validation playbook |
-| Photo Cabo | `public/photo-cabo/DOCUMENTATION.md` | Standard Cabo mechanics, private room protocol, hidden-information boundaries, photo-card design, reconnect and test guidance |
+| Photo Cabo | `public/photo-cabo/DOCUMENTATION.md` | Standard Cabo mechanics, shared-table protocol, hidden-information boundaries, photo-card design, idle reset, reconnect and test guidance |
 | Ludo | `public/ludo/DOCUMENTATION.md` | Multiplayer logic, 5 code paths, Socket.IO events, Ludo bug fixes |
 | H♥F Deal | `public/cards/DOCUMENTATION.md` | Card game rules, pending action state machine, rent payment flow, bug fixes |
 | Valentines | `public/valentines/DOCUMENTATION.md` | Level config, customization |

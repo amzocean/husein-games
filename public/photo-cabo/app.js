@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'photo-cabo-seat';
 const socket = window.io('/photo-cabo');
 let state = null;
+let table = null;
 let session = readSaved();
 let busy = false;
 let operationId = 0;
@@ -380,21 +381,14 @@ function renderResults() {
   container.append(element('p', game.phase === 'finished' ? 'A rematch chooses a fresh photo album and resets both scores.' : 'Your photos keep their numbers throughout this match.'));
 }
 
-function copyInvite() {
-  const code = state.room.code;
-  const invite = `${location.origin}${location.pathname}?room=${code}`;
-  if (!navigator.clipboard?.writeText) return notice(`Your room code is ${code}. Share it with your partner.`);
-  navigator.clipboard.writeText(invite).then(() => notice('Invite copied. Send it to your favourite opponent.'))
-    .catch(() => notice(`Your room code is ${code}. Share it with your partner.`));
-}
-
 function renderLobby() {
   const { room } = state, container = $('lobby');
+  const together = room.players.every(player => player?.connected);
   container.replaceChildren(element('p', 'A little table, just for two', 'eyebrow'),
     element('h1', 'Pull up a chair.'),
-    element('p', 'Share the room code. Your partner can join from their own phone.'),
-    element('div', room.code, 'room-code'),
-    button('Copy our invite', copyInvite, 'secondary', false, 'invite'));
+    element('p', together ? 'You are both here. Let the little mischief begin.' : room.players[1]
+      ? 'Your little table is saved while your partner reconnects.'
+      : 'Your partner can open Photo Cabo and tap Join. No invite needed.'));
   const seats = element('div', undefined, 'seats');
   room.players.forEach((player, seat) => {
     const box = element('div', player?.name || 'Your favourite opponent', 'seat');
@@ -406,6 +400,7 @@ function renderLobby() {
     !available(), 'start'));
   else container.append(element('p', 'Your host will deal when you are both here.'));
   container.append(button('Leave table', leave, 'text-button', busy, 'leave'));
+  container.append(element('p', '15 minutes without a move resets the table.', 'idle-note'));
 }
 
 function render() {
@@ -414,17 +409,27 @@ function render() {
   $('welcome').hidden = Boolean(state);
   $('lobby').hidden = !state || Boolean(state.game);
   $('game').hidden = !state?.game;
-  $('create').disabled = $('join').disabled = !connected || busy;
+  const open = table?.status === 'empty' || table?.status === 'waiting';
+  $('seat-form').hidden = !open;
+  $('name').disabled = !open;
+  $('create').hidden = table?.status !== 'empty';
+  $('join').hidden = table?.status !== 'waiting';
+  $('create').disabled = !connected || busy || table?.status !== 'empty';
+  $('join').disabled = !connected || busy || table?.status !== 'waiting';
+  $('table-status').textContent = !table ? 'Finding your little table...' :
+    table.status === 'empty' ? 'No game yet. Make a table for the two of you.' :
+    table.status === 'waiting' ? `${table.host} made a table. Your chair is waiting.` :
+    table.status === 'full' ? 'Both seats are taken. A little match is about to begin.' :
+    'A game is already in progress. Come back when the table is free.';
   $('resume').hidden = !session || Boolean(state);
   $('resume').disabled = busy || !connected;
   $('connection').classList.toggle('offline', !connected);
   $('connection').textContent = !connected ? 'Reconnecting... Your little table is staying put.' :
-    state ? `Private table ${state.room.code} \u00b7 just the two of you` : 'A private little table for two.';
+    state ? 'Our little table \u00b7 just the two of you' : 'One little table, just for two.';
   if (state && !state.game) renderLobby();
   if (state?.game) {
     const { game, room } = state, me = room.you;
-    $('game-meta').replaceChildren(element('span', `Round ${game.round} \u00b7 lowest total wins`),
-      button(room.code, copyInvite, 'text-button', false, 'game-invite'));
+    $('game-meta').replaceChildren(element('span', `Round ${game.round} \u00b7 lowest total wins`));
     if (game.caller !== null && !game.result) $('game-meta').append(element('span', 'Last turn!', 'final-turn'));
     $('scores').replaceChildren();
     for (const seat of [me, 1 - me]) {
@@ -449,7 +454,7 @@ function render() {
 
 function leave() {
   confirm('Leave our little table?', state?.game
-    ? 'This closes the match for both players. Refreshing or briefly switching tabs is safe instead; your seat is held for 15 minutes.'
+    ? 'This closes the match for both players. Refreshing or briefly switching tabs is safe instead; the table stays until 15 minutes pass without a move.'
     : 'You can always make another table together.', 'Leave table', () => run(async () => {
     await request('leave');
     resetSeat();
@@ -457,6 +462,8 @@ function leave() {
 }
 
 function resetSeat() {
+  $('confirm').close();
+  confirmAction = null;
   saveSeat(null);
   state = null;
   retainPhotos([]);
@@ -477,12 +484,13 @@ async function resume() {
 
 $('room-form').addEventListener('submit', event => {
   event.preventDefault();
-  const mode = event.submitter?.value || ($('code').value.trim() ? 'join' : 'create');
+  const mode = event.submitter?.value || (table?.status === 'waiting' ? 'join' : 'create');
+  if (mode === 'create' ? table?.status !== 'empty' : table?.status !== 'waiting') return;
   void run(async () => {
-    const response = await request(mode, { name: $('name').value, code: $('code').value });
+    const response = await request(mode, { name: $('name').value });
     saveSeat({ code: response.code, token: response.token, name: response.name });
     try { localStorage.setItem('photo-cabo-name', response.name); } catch {}
-    history.replaceState(null, '', `${location.pathname}?room=${response.code}`);
+    history.replaceState(null, '', location.pathname);
   });
 });
 $('resume').addEventListener('click', () => run(resume));
@@ -513,6 +521,7 @@ socket.on('disconnect', () => {
   operationId++;
   busy = false;
   connected = false;
+  table = null;
   render();
 });
 socket.on('connect_error', () => {
@@ -520,6 +529,7 @@ socket.on('connect_error', () => {
   $('connection').textContent = 'The server is waking up. We will keep trying...';
   $('connection').classList.add('offline');
 });
+socket.on('table', next => { table = next; render(); });
 socket.on('state', next => {
   const game = next.game;
   const key = game ? `${game.roundId}-${game.turnNumber}-${game.phase}-${game.power}` : '';
@@ -543,5 +553,5 @@ socket.on('session-replaced', payload => {
 });
 
 try { $('name').value = session?.name || localStorage.getItem('photo-cabo-name') || ''; } catch {}
-$('code').value = new URL(location.href).searchParams.get('room') || '';
+history.replaceState(null, '', location.pathname);
 render();
