@@ -15,6 +15,16 @@ let swapOwn = null;
 let swapOther = null;
 let announcedResult = '';
 let confirmAction = null;
+let feedbackRound = '';
+let seenMove = 0;
+let lastTableMove = null;
+let lastHandMove = null;
+let announcedCabo = '';
+let caboNoticeTimer = null;
+let moveNoticeTimer = null;
+let nextMotionAt = 0;
+const motionTimers = new Set();
+const flyingCards = new Set();
 const photoSources = new Map();
 
 function readSaved() {
@@ -223,21 +233,60 @@ function renderHand(owner, container, label) {
   label.replaceChildren(element('strong', mine ? 'Your cards' : `${name}'s cards`),
     element('span', `${count} card${count === 1 ? '' : 's'}`));
   container.replaceChildren();
-  game.hands[owner].forEach((slot, index) => {
+  const slots = new Map(game.hands[owner].map((slot, index) => [slot.position || index + 1, slot]));
+  const spotCount = Math.max(4, ...slots.keys());
+  container.dataset.columns = String(Math.min(6, spotCount));
+  const destination = game.phase === 'drawn' && mine
+    ? game.hands[owner].find(slot => selected.has(slot.id))?.id : null;
+  for (let position = 1; position <= spotCount; position++) {
+    const slot = slots.get(position);
     const wrapper = element('div', undefined, 'slot');
+    wrapper.dataset.tableSlot = `${owner}:${position}`;
+    if (!slot) {
+      const empty = element('div', 'Empty', 'card empty');
+      empty.setAttribute('aria-hidden', 'true');
+      wrapper.setAttribute('aria-label', `Empty slot ${position}`);
+      wrapper.append(empty, element('div', `Slot ${position}`, 'position'));
+      if (lastHandMove?.kind === 'exchange' && lastHandMove.outcome === 'match' &&
+          lastHandMove.outgoing.some(point => point.seat === owner && point.position === position)) {
+        wrapper.classList.add('last-cleared');
+        wrapper.append(element('span', 'To discard', 'slot-note'));
+      }
+      container.append(wrapper);
+      continue;
+    }
     const choose = canChoose(owner, slot);
     const picked = selected.has(slot.id) || swapOwn === slot.id || swapOther === slot.id ||
       (mine && game.phase === 'peek' && !game.ready[owner] && game.initialPeeks.includes(slot.id));
     const image = card(slot.face, {
       onClick: choose ? () => chooseCard(owner, slot.id) : null,
       selected: picked, key: `slot-${owner}-${slot.id}`,
-      label: `${mine ? 'Your' : name + "'s"} card ${index + 1}: ${slot.face ? slot.face.value : 'face down'}${slot.public ? ', public' : ''}`,
+      label: `${mine ? 'Your' : name + "'s"} slot ${position}: ${slot.face ? slot.face.value : 'face down'}${slot.public ? ', public' : ''}`,
     });
     image.dataset.slot = slot.id;
     image.dataset.owner = String(owner);
-    wrapper.append(image, element('div', `${index + 1}${slot.public ? ' \u00b7 face up' : ''}`, 'position'));
+    wrapper.append(image, element('div', `Slot ${position}${slot.public ? ' \u00b7 face up' : ''}`, 'position'));
+    if (slot.id === destination) {
+      wrapper.classList.add('destination');
+      wrapper.append(element('span', selected.size > 1 ? 'New here if matched' : 'New card here', 'slot-note'));
+    } else if (game.phase === 'drawn' && selected.has(slot.id)) {
+      wrapper.append(element('span', 'To discard if matched', 'slot-note'));
+    } else {
+      const arrival = lastHandMove?.arrivals?.find(point => point.seat === owner && point.id === slot.id);
+      const swapped = lastHandMove?.cards?.some(change => change.to.seat === owner && change.to.id === slot.id);
+      const missed = lastHandMove?.outcome === 'miss' &&
+        lastHandMove.outgoing.some(point => point.seat === owner && point.id === slot.id);
+      if (arrival || swapped) {
+        wrapper.classList.add('last-arrival');
+        wrapper.append(element('span', swapped ? 'Swapped here' : arrival.penalty ? 'Penalty card' :
+          arrival.source === 'deck' ? 'From mystery pile' : 'From discard', 'slot-note'));
+      } else if (missed) {
+        wrapper.classList.add('last-revealed');
+        wrapper.append(element('span', 'No match: face up', 'slot-note'));
+      }
+    }
     container.append(wrapper);
-  });
+  }
 }
 
 function renderPiles() {
@@ -246,6 +295,7 @@ function renderPiles() {
   $('piles').replaceChildren();
   for (const source of ['deck', 'discard']) {
     const wrapper = element('div', undefined, 'pile');
+    wrapper.dataset.pile = source;
     wrapper.append(element('small', source === 'deck' ? 'Mystery pile' : 'Discard'));
     const face = source === 'deck' ? null : game.discard;
     const image = card(face, {
@@ -263,10 +313,197 @@ function renderPiles() {
   }
   if (game.hasDrawn) {
     const wrapper = element('div', undefined, 'pile drawn');
+    wrapper.dataset.pile = 'drawn';
     wrapper.append(element('small', game.turn === room.you ? 'Your draw' : 'Their draw'),
       card(game.drawn, { label: game.turn === room.you ? `Your drawn card: ${game.drawn.value}` : 'Your partner\'s drawn card' }),
       element('div', game.drawSource === 'deck' ? 'Mystery draw' : 'From discard', 'count'));
     $('piles').append(wrapper);
+  }
+}
+
+function pileName(source) {
+  return source === 'deck' ? 'Mystery pile' : 'Discard';
+}
+
+function moveDescription(move) {
+  const name = state.room.players[move.seat].name;
+  if (move.kind === 'cabo') return `${name} called CABO. One final turn!`;
+  if (move.kind === 'draw') return `${name} drew from ${pileName(move.source)}.`;
+  if (move.kind === 'discard') return `${name}: Mystery draw \u2192 Discard${move.power ? ` \u00b7 ${move.power.toUpperCase()}` : ''}.`;
+  if (move.kind === 'swap') {
+    const [change] = move.cards;
+    return `${name} swapped ${state.room.players[change.from.seat].name}'s slot ${change.from.position} and ${state.room.players[change.to.seat].name}'s slot ${change.to.position}.`;
+  }
+  const incoming = move.arrivals.map(point =>
+    `${point.penalty ? 'Penalty' : pileName(point.source)} \u2192 slot ${point.position}`).join('; ');
+  const positions = move.outgoing.map(point => point.position).join(', ');
+  return move.outcome === 'match'
+    ? `${name}: slots ${positions} \u2192 Discard. New card: ${incoming}.`
+    : `${name}: no match. Slots ${positions} stay face up. ${incoming}.`;
+}
+
+function clearFlyingCards() {
+  for (const { node, animation } of flyingCards) { animation.cancel(); node.remove(); }
+  flyingCards.clear();
+}
+
+function clearTableMotion() {
+  for (const timer of motionTimers) clearTimeout(timer);
+  motionTimers.clear();
+  clearFlyingCards();
+  nextMotionAt = 0;
+}
+
+function clearTableFeedback() {
+  clearTableMotion();
+  if (caboNoticeTimer !== null) clearTimeout(caboNoticeTimer);
+  if (moveNoticeTimer !== null) clearTimeout(moveNoticeTimer);
+  caboNoticeTimer = moveNoticeTimer = null;
+  feedbackRound = announcedCabo = '';
+  seenMove = 0;
+  lastTableMove = lastHandMove = null;
+  for (const id of ['cabo-announcement', 'move-announcement', 'cabo-status', 'table-feedback']) {
+    $(id).hidden = true;
+    $(id).textContent = '';
+  }
+}
+
+function prepareTableFeedback(next) {
+  const game = next.game;
+  const round = game?.roundId || '';
+  const freshRound = feedbackRound !== round;
+  if (freshRound) clearTableFeedback();
+  feedbackRound = round;
+  if (!game) return [];
+  const history = game.tableMoves || [];
+  const moves = freshRound ? [] : history.filter(move => move.id > seenMove);
+  if (history.length) {
+    seenMove = history.at(-1).id;
+    lastTableMove = history.at(-1);
+    lastHandMove = history.findLast(move => move.kind === 'exchange' || move.kind === 'swap') || lastHandMove;
+  }
+  return moves;
+}
+
+function caboCopy() {
+  const { game, room } = state;
+  return game.caller === room.you
+    ? `${room.players[1 - room.you].name} has one final turn. Then both hands reveal.`
+    : game.phase === 'turn' ? 'Your FINAL turn. Draw, finish your move, then reveal.' :
+      'Your FINAL turn. Finish this move, then both hands reveal.';
+}
+
+function renderTableStatus() {
+  const { game, room } = state;
+  const called = (game.caller === 0 || game.caller === 1) && !game.result;
+  $('cabo-status').hidden = !called;
+  $('cabo-status').replaceChildren();
+  if (called) $('cabo-status').append(
+    element('strong', `${game.caller === room.you ? 'You' : room.players[game.caller].name} called CABO!`),
+    element('span', caboCopy()));
+  $('table-feedback').hidden = !lastTableMove || Boolean(game.result);
+  $('table-feedback').textContent = lastTableMove ? moveDescription(lastTableMove) : '';
+}
+
+function tableLayout() {
+  const slots = new Map(), piles = {};
+  for (const node of document.querySelectorAll('[data-table-slot] .card')) {
+    slots.set(node.parentElement.dataset.tableSlot, node.getBoundingClientRect());
+  }
+  for (const source of ['deck', 'discard', 'drawn']) {
+    piles[source] = document.querySelector(`[data-pile="${source}"] .card`)?.getBoundingClientRect?.();
+  }
+  return { slots, piles };
+}
+
+function flyCard(face, from, to, delay, label) {
+  if (!from?.width || !to?.width || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) return;
+  const node = card(face);
+  if (typeof node.animate !== 'function') return;
+  node.classList.add('flying-card');
+  node.setAttribute('aria-hidden', 'true');
+  node.tabIndex = -1;
+  node.style.left = `${from.left}px`;
+  node.style.top = `${from.top}px`;
+  node.style.width = `${from.width}px`;
+  node.style.height = `${from.height}px`;
+  node.append(element('span', label, 'flight-label'));
+  $('table-motion').append(node);
+  const animation = node.animate([
+    { transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0 },
+    { transform: 'translate(0,-7px) scale(1.05)', opacity: 1, offset: .24 },
+    { transform: `translate(${to.left - from.left}px,${to.top - from.top}px) scale(${to.width / from.width})`, opacity: .9, offset: 1 },
+  ], { duration: 700, delay, easing: 'ease-in-out', fill: 'both' });
+  const flight = { node, animation };
+  flyingCards.add(flight);
+  const done = () => { flyingCards.delete(flight); node.remove(); };
+  animation.finished.then(done, done);
+}
+
+function animateTableMove(move, before, after) {
+  const spot = (layout, point) => layout.slots.get(`${point.seat}:${point.position}`);
+  if (move.kind === 'draw') {
+    flyCard(move.face, before.piles[move.source], after.piles.drawn, 0, pileName(move.source));
+  } else if (move.kind === 'discard') {
+    flyCard(move.face, before.piles.drawn, after.piles.discard, 0, 'To discard');
+  } else if (move.kind === 'exchange') {
+    if (move.outcome === 'match') move.outgoing.forEach((point, index) =>
+      flyCard(point.face, spot(before, point), after.piles.discard, index * 100, 'To discard'));
+    move.arrivals.forEach((point, index) => flyCard(point.face,
+      index === 0 ? before.piles.drawn || before.piles[point.source] : before.piles.deck,
+      spot(after, point), 700 + index * 120, point.penalty ? 'Penalty' : pileName(point.source)));
+  } else if (move.kind === 'swap') {
+    for (const change of move.cards) flyCard(change.face, spot(before, change.from), spot(after, change.to), 0, 'Swap');
+  }
+}
+
+function presentTableFeedback(moves, before) {
+  const game = state?.game;
+  if (!game) return;
+  const called = game.caller === 0 || game.caller === 1;
+  if (called && !game.result) {
+    const key = `${game.roundId}:${game.caller}`;
+    if (announcedCabo !== key) {
+      announcedCabo = key;
+      const announce = () => {
+        if (state?.game?.roundId !== game.roundId || state.game.result) return;
+        const dialog = document.querySelector('dialog[open]');
+        if (dialog) { dialog.addEventListener('close', announce, { once: true }); return; }
+        $('cabo-announcement').replaceChildren(
+          element('strong', `${state.room.players[game.caller].name} called CABO!`),
+          element('span', caboCopy()));
+        $('cabo-announcement').hidden = false;
+        playTone();
+        caboNoticeTimer = setTimeout(() => { $('cabo-announcement').hidden = true; caboNoticeTimer = null; }, 6500);
+      };
+      announce();
+    }
+  } else {
+    $('cabo-announcement').hidden = true;
+    if (caboNoticeTimer !== null) clearTimeout(caboNoticeTimer);
+    caboNoticeTimer = null;
+  }
+  const after = tableLayout();
+  const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden;
+  const visibleMoves = moves.filter(move => move.kind !== 'cabo');
+  const behind = visibleMoves.length > 3 || nextMotionAt - Date.now() > 3200;
+  if (behind) clearTableMotion();
+  for (const move of quiet || behind ? visibleMoves.slice(-1) : visibleMoves) {
+    const show = () => {
+      if (state?.game?.roundId !== game.roundId) return;
+      $('move-announcement').textContent = moveDescription(move);
+      $('move-announcement').hidden = false;
+      if (moveNoticeTimer !== null) clearTimeout(moveNoticeTimer);
+      moveNoticeTimer = setTimeout(() => { $('move-announcement').hidden = true; moveNoticeTimer = null; }, 4200);
+      animateTableMove(move, before, after);
+    };
+    const delay = quiet ? 0 : Math.max(0, nextMotionAt - Date.now());
+    if (delay === 0) show();
+    else {
+      const timer = setTimeout(() => { motionTimers.delete(timer); show(); }, delay);
+      motionTimers.add(timer);
+    }
+    nextMotionAt = quiet ? 0 : Date.now() + delay + 1600;
   }
 }
 
@@ -287,32 +524,37 @@ function renderMove() {
   const add = (text, action, kind, disabled, key) =>
     actions.append(button(text, () => act(action), kind, !available() || disabled, key));
   if (!room.players.every(player => player?.connected)) {
-    title = 'A little pause.';
-    copy = 'Your partner is reconnecting. The table and your cards are staying right here.';
+    title = 'Waiting for your partner to reconnect.';
   } else if (game.phase === 'peek') {
-    title = game.ready[me] ? 'Cards tucked. Keep them guessing.' : `A little look: ${game.initialPeeks.length} of 2`;
+    title = game.ready[me] ? 'Ready. Waiting for your partner.' : `Peek at two of your cards: ${game.initialPeeks.length}/2`;
     copy = game.ready[me] ? `Waiting for ${partner} to remember their two cards.` :
-      'Tap any two of your own cards. Remember their photos and numbers, then tuck them away.';
+      'Remember the photos and numbers. Then tap Tuck them away.';
     if (!game.ready[me]) add('Tuck them away \u2665', { type: 'ready' }, 'primary', game.initialPeeks.length !== 2, 'ready');
   } else if (game.phase === 'round-end' || game.phase === 'finished') {
-    title = 'The big reveal!';
-    copy = 'Both hands are face up. Take a look before the next deal.';
+    title = 'Round over. Both hands are revealed.';
+    copy = 'Check the result above.';
   } else if (!mine) {
-    title = `${partner} is thinking...`;
-    copy = game.caller === me ? 'You called Cabo. This is their final turn. Fingers crossed!' :
-      'Keep them guessing. Their private draws and peeks are theirs alone.';
+    title = `${partner}'s ${game.caller === me ? 'final ' : ''}turn.`;
+    copy = 'Watch which pile and slots change.';
   } else if (game.phase === 'turn') {
-    title = game.caller !== null ? 'One last little trick.' : 'Your turn. Make it a good one.';
-    copy = 'Tap the mystery pile to draw, or take the visible discard.';
+    title = game.caller !== null ? 'Your FINAL turn. Draw a card.' : 'Your turn. Draw a card.';
+    copy = 'Choose Mystery pile or Discard.';
     if (game.caller === null) {
       actions.append(button('Call Cabo', () => confirm('Feeling quietly confident?',
         `${partner} gets one final turn. If your hand is lowest or tied lowest, you score zero. Otherwise, your hand scores 10 extra points.`,
         'Call Cabo!', () => act({ type: 'cabo' })), 'secondary', !available(), 'cabo'));
     }
   } else if (game.phase === 'drawn') {
-    title = `A ${game.drawn.value}. Keep it or get clever?`;
-    copy = game.drawSource === 'discard' ? 'This one must enter your hand face up. Tap the card or matching group to replace.' :
-      'Tap one of your cards to replace it, choose a matching group, or discard your draw.';
+    const chosen = game.hands[me].filter(slot => selected.has(slot.id));
+    const positions = chosen.map(slot => slot.position || game.hands[me].indexOf(slot) + 1);
+    const position = positions[0];
+    title = chosen.length ? `New ${game.drawn.value} \u2192 slot ${position}${chosen.length > 1 ? ' if matched' : ''}.` :
+      game.drawSource === 'discard' ? `Drawn ${game.drawn.value}. Select cards to replace.` :
+        `Drawn ${game.drawn.value}. Replace${game.drawn.ability ? ', discard or use its power' : ' or discard'}.`;
+    copy = chosen.length > 1
+      ? `Slots ${positions.join(', ')} must match. New card goes in slot ${position}; the other selected spots clear.`
+      : game.drawSource === 'discard' ? 'From Discard. Replace a card or matching group; it stays face up.' :
+        'From Mystery pile. Replace, discard, or use its power.';
     add(selected.size > 1 ? `Trade ${selected.size} matching cards` : selected.size ? 'Replace this card' : 'Tap your cards to replace',
       { type: 'exchange', slots: [...selected] }, 'primary', selected.size === 0, 'exchange');
     if (game.drawSource === 'deck') {
@@ -322,17 +564,19 @@ function renderMove() {
       }
       add('Discard', { type: 'discard' }, 'secondary', false, 'discard');
     }
-    if (selected.size > 1) actions.append(element('p',
-      'A group must share one number. A miss grows your hand; trying 3+ adds an extra penalty card.', 'hint'));
+    if (selected.size > 1) {
+      const next = Math.max(...game.hands[me].map((slot, index) => slot.position || index + 1)) + 1;
+      actions.append(element('p', `If not matched: new card \u2192 slot ${next}; selected cards stay face up${selected.size >= 3 && game.deckCount > 0 ? `; penalty \u2192 slot ${next + 1}` : ''}.`, 'hint'));
+    }
   } else if (game.power === 'swap') {
-    title = 'A little switcheroo.';
-    copy = 'Choose one of your cards and one of theirs. They trade places without a peek.';
+    title = 'Swap: select one card from each hand.';
+    copy = 'The two cards trade places without a peek.';
     add('Swap these two', { type: 'swap', own: swapOwn, other: swapOther }, 'primary', !swapOwn || !swapOther, 'swap');
     add('Skip power', { type: 'done' }, 'secondary', false, 'done');
   } else {
-    title = game.hasReveal ? 'Remember that little face.' : game.power === 'peek' ? 'Just one little peek.' : 'A tiny bit of snooping.';
-    copy = game.hasReveal ? 'Only you can see this card. Tuck it away when you are ready.' :
-      game.power === 'peek' ? 'Tap one of your own cards to look at it.' : `Tap one of ${partner}'s cards. They will not see its number.`;
+    title = game.hasReveal ? 'Remember this card. Then end your turn.' :
+      game.power === 'peek' ? 'Peek: tap one of your cards.' : `Spy: tap one of ${partner}'s cards.`;
+    copy = game.hasReveal ? 'Only you can see its number.' : 'Only you will see the card.';
     add(game.hasReveal ? 'Remembered \u00b7 end turn' : 'Skip power', { type: 'done' },
       game.hasReveal ? 'primary' : 'secondary', false, 'done');
   }
@@ -469,7 +713,8 @@ function render() {
       $('scores').append(box);
     }
     $('last-event').textContent = game.event;
-    $('last-event').hidden = Boolean(game.result);
+    $('last-event').hidden = Boolean(game.result || lastTableMove);
+    renderTableStatus();
     renderHand(1 - me, $('opponent-hand'), $('opponent-label'));
     renderPiles();
     renderHand(me, $('own-hand'), $('own-label'));
@@ -492,6 +737,7 @@ function leave() {
 }
 
 function resetSeat() {
+  clearTableFeedback();
   $('confirm').close();
   confirmAction = null;
   saveSeat(null);
@@ -548,6 +794,7 @@ socket.on('connect', () => {
   if (session) void run(resume);
 });
 socket.on('disconnect', () => {
+  clearTableMotion();
   operationId++;
   busy = false;
   connected = false;
@@ -561,12 +808,15 @@ socket.on('connect_error', () => {
 });
 socket.on('table', next => { table = next; render(); });
 socket.on('state', next => {
+  const layout = tableLayout();
+  const moves = prepareTableFeedback(next);
   const game = next.game;
   const key = game ? `${game.roundId}-${game.turnNumber}-${game.phase}-${game.power}` : '';
   if (key !== selectionKey) { selected = new Set(); swapOwn = swapOther = null; selectionKey = key; }
   state = next;
   retainPhotos(game?.album || []);
   render();
+  presentTableFeedback(moves, layout);
   const resultKey = game?.result ? `${game.roundId}-${game.phase}` : '';
   if (resultKey && announcedResult !== resultKey) {
     announcedResult = resultKey;
@@ -578,6 +828,7 @@ socket.on('state', next => {
 });
 socket.on('room-closed', payload => { resetSeat(); notice(payload.message); });
 socket.on('session-replaced', payload => {
+  clearTableFeedback();
   session = null; state = null; retainPhotos([]); connected = false;
   socket.disconnect(); render();
   notice(`${payload.message} Refresh this page if you want to bring it back here.`);
@@ -585,4 +836,7 @@ socket.on('session-replaced', payload => {
 
 try { $('name').value = session?.name || localStorage.getItem('photo-cabo-name') || ''; } catch {}
 history.replaceState(null, '', location.pathname);
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', event => {
+  if (event.matches) clearTableMotion();
+});
 render();

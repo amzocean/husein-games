@@ -52,8 +52,12 @@
       <div id="last-event" class="last-event" aria-live="polite"></div>
       <section id="results" class="results" aria-labelledby="results-title" hidden></section>
       <section class="hand-section opponent-section" aria-label="Your partner's cards"><div id="opponent-label" class="hand-label"></div><div id="opponent-hand" class="hand"></div></section>
-      <section class="middle" aria-label="Card piles and current move"><div id="piles" class="piles"></div><div id="prompt" class="prompt" aria-live="polite"></div></section>
-      <section class="hand-section own-section" aria-label="Your cards"><div id="own-label" class="hand-label"></div><div id="own-hand" class="hand"></div></section>
+      <section class="middle" aria-label="Card piles"><div id="piles" class="piles"></div><p id="table-feedback" class="table-feedback" role="status" aria-atomic="true" hidden></p></section>
+      <section class="hand-section own-section" aria-label="Your cards">
+        <div id="cabo-status" class="cabo-status" hidden></div>
+        <div id="prompt" class="prompt" aria-live="polite"></div>
+        <div id="own-label" class="hand-label"></div><div id="own-hand" class="hand"></div>
+      </section>
       <div id="actions" class="actions"></div>
       <p class="table-footer">Your photos, your little secrets. <button id="leave-game" class="text-button">Leave table</button><br>15 minutes without a move resets the table.</p>
     </section>
@@ -70,7 +74,7 @@
       <ul class="rule-details">
         <li>Lowest total wins. The match ends when someone's total goes above 100. Tied totals use the last round's points; a remaining tie is shared.</li>
         <li>Exactly 100 drops to 50, once per player per match.</li>
-        <li>A successful group exchange replaces all matching cards with just one. If they do not all match, keep them face up and add your drawn card. Trying three or more also adds one unseen penalty card, if available.</li>
+        <li>A successful group exchange puts the new card in the lowest-numbered selected slot. The other selected spots become empty; surviving cards keep their slot numbers. If they do not all match, keep them face up and add your drawn card after your highest-numbered occupied slot. Trying three or more also adds one unseen penalty card, if available.</li>
         <li>A card taken from the discard must enter your hand face up. Its power cannot be activated. Other face-up cards stay face up, even if swapped.</li>
         <li>Two 12s and two 13s, and nothing else, make a Moonshot: you score zero and your partner scores 50.</li>
         <li>An empty draw pile ends the round after the current move. The lowest round score starts the next round; tied round scores pass the start to the other player.</li>
@@ -88,5 +92,10 @@
     <div class="confirm-actions"><button id="confirm-no" class="button secondary">Not yet</button><button id="confirm-yes" class="button primary">Yes</button></div>
   </dialog>
   <div id="celebration" class="celebration" aria-hidden="true"></div>
+  <div class="table-announcements">
+    <div id="cabo-announcement" class="cabo-announcement" role="alert" aria-atomic="true" hidden></div>
+    <div id="move-announcement" class="move-announcement" aria-hidden="true" hidden></div>
+  </div>
+  <div id="table-motion" aria-hidden="true"></div>
 </body>
 </html>

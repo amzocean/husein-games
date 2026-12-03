@@ -19,7 +19,7 @@ function ready(game) {
   return game;
 }
 function hand(game, seat, values) {
-  game.hands[seat] = values.map(value => game.slot({ value, faceUp: false }));
+  game.hands[seat] = values.map((value, index) => game.slot({ value, faceUp: false }, index + 1));
 }
 function draw(game, value, source = 'deck') {
   const pile = source === 'deck' ? game.deck : game.discard;
@@ -80,6 +80,97 @@ test('matching multi-card exchanges shrink a hand and failed ones expose cards w
     }
     assert.equal(game.turn, 1);
   }
+});
+
+test('public exchanges identify the source, discarded cards and stable destination without exposing mystery draws', () => {
+  for (const source of ['deck', 'discard']) {
+    const game = ready(fresh());
+    hand(game, 0, [8, 4, 9, 4]);
+    const slots = game.hands[0].map(slot => slot.id);
+    draw(game, 6, source);
+    assert.equal(game.view(1).tableMoves.at(-1).face?.value ?? null, source === 'deck' ? null : 6);
+    game.act(0, { type: 'exchange', slots: [slots[3], slots[1]] });
+    const view = game.view(0), other = game.view(1);
+    assert.deepEqual(view.tableMoves, other.tableMoves);
+    const move = view.tableMoves.at(-1);
+    assert.equal(move.kind, 'exchange');
+    assert.equal(move.source, source);
+    assert.equal(move.outcome, 'match');
+    assert.deepEqual(move.outgoing.map(point => [point.position, point.face.value]), [[2, 4], [4, 4]]);
+    assert.equal(move.arrivals[0].id, slots[1], 'hand order, not click order, determines the destination');
+    assert.equal(move.arrivals[0].position, 2);
+    assert.equal(move.arrivals[0].face?.value ?? null, source === 'deck' ? null : 6);
+    assert.deepEqual(other.hands[0].map(slot => slot.position), [1, 2, 3]);
+    assert.equal(other.hands[0][1].face?.value ?? null, source === 'deck' ? null : 6);
+    move.arrivals[0].face = { value: 13 };
+    assert.notEqual(game.view(1).tableMoves.at(-1).arrivals[0].face?.value, 13, 'views cannot alter shared move metadata');
+  }
+});
+
+test('failed groups announce revealed slots and both appended destinations while keeping penalties private', () => {
+  const game = ready(fresh());
+  hand(game, 0, [2, 3, 4, 9]);
+  game.deck.push({ value: 13, faceUp: false });
+  draw(game, 11, 'discard');
+  game.act(0, { type: 'exchange', slots: game.hands[0].slice(0, 3).map(slot => slot.id) });
+  for (const seat of [0, 1]) {
+    const view = game.view(seat), move = view.tableMoves.at(-1);
+    assert.equal(move.outcome, 'miss');
+    assert.deepEqual(move.outgoing.map(point => point.face.value), [2, 3, 4]);
+    assert.deepEqual(move.arrivals.map(point => point.position), [5, 6]);
+    assert.equal(move.arrivals[0].source, 'discard');
+    assert.equal(move.arrivals[0].face.value, 11);
+    assert.equal(move.arrivals[1].source, 'deck');
+    assert.equal(move.arrivals[1].penalty, true);
+    assert.equal(move.arrivals[1].face, null);
+    assert.equal(view.hands[0][3].face, null);
+    assert.equal(view.hands[0][5].face, null);
+  }
+});
+
+test('blind-swap movement reveals only locations and already-public card faces', () => {
+  const game = ready(fresh());
+  hand(game, 0, [1, 2]);
+  hand(game, 1, [5, 6]);
+  draw(game, 12);
+  game.act(0, { type: 'power' });
+  game.act(0, { type: 'swap', own: game.hands[0][0].id, other: game.hands[1][1].id });
+  let move = game.view(1).tableMoves.at(-1);
+  assert.equal(move.kind, 'swap');
+  assert.deepEqual(move.cards.map(change => [change.from.seat, change.from.position, change.to.seat, change.to.position]),
+    [[0, 1, 1, 2], [1, 2, 0, 1]]);
+  assert.ok(move.cards.every(change => change.face === null));
+  assert.ok(game.view(0).hands.flat().every(slot => slot.face === null));
+  game.hands[0][1].card.faceUp = true;
+  draw(game, 11);
+  game.act(1, { type: 'power' });
+  game.act(1, { type: 'swap', own: game.hands[1][0].id, other: game.hands[0][1].id });
+  move = game.view(0).tableMoves.at(-1);
+  assert.equal(move.cards[0].face, null);
+  assert.equal(move.cards[1].face.value, 2);
+});
+
+test('public move IDs survive repeat views, stay bounded, and reset with the round and physical slots', () => {
+  const game = ready(fresh());
+  for (let turn = 0; turn < 10; turn++) {
+    const actor = game.turn;
+    draw(game, 3);
+    game.act(actor, { type: 'discard' });
+  }
+  const moves = game.view(0).tableMoves;
+  assert.ok(moves.length <= 16);
+  assert.equal(moves.at(-1).id, 20);
+  assert.ok(moves.every((move, index) => !index || move.id > moves[index - 1].id));
+  assert.deepEqual(moves, game.view(1).tableMoves);
+  game.act(game.turn, { type: 'cabo' });
+  assert.equal(game.view(1).tableMoves.at(-1).kind, 'cabo');
+  assert.throws(() => game.act(game.turn, { type: 'cabo' }));
+  assert.equal(game.view(1).tableMoves.at(-1).id, 21);
+  const round = game.roundId;
+  game.startRound();
+  assert.notEqual(game.roundId, round);
+  assert.deepEqual(game.view(0).tableMoves, []);
+  assert.deepEqual(game.view(1).hands[1].map(slot => slot.position), [1, 2, 3, 4]);
 });
 
 test('Peek and Spy reveal only one permitted card, then hide it when the turn ends', () => {
@@ -364,13 +455,16 @@ test('reconnection requires the private token, pauses offline play, replaces old
   assert.equal(namespace.connect('late').request('resume', host).ok, false);
 });
 
-function resultClient(reducedMotion = false) {
+function resultClient(reducedMotion = false, tableUI = false) {
   const nodes = new Map(), handlers = {}, frames = [], scrolls = [];
+  const timers = new Map();
+  let clock = 0, timerId = 0, motionChange;
+  const media = { matches: reducedMotion, addEventListener(event, callback) { if (event === 'change') motionChange = callback; } };
   let document;
   function node(tagName) {
     let text = '', id;
-    return {
-      tagName, children: [], dataset: {}, attributes: {}, classList: { toggle() {} },
+    const value = {
+      tagName, children: [], dataset: {}, attributes: {}, style: {}, className: '',
       get textContent() { return text + this.children.map(child => child.textContent).join(''); },
       set textContent(value) { text = String(value); this.children = []; },
       get id() { return id; },
@@ -381,7 +475,15 @@ function resultClient(reducedMotion = false) {
       setAttribute(name, value) { this.attributes[name] = value; },
       scrollIntoView(options) { scrolls.push(options); },
       focus() { document.activeElement = this; },
+      close() { this.open = false; }, showModal() { this.open = true; },
     };
+    value.classList = {
+      contains(name) { return value.className.split(' ').includes(name); },
+      add(name) { if (!this.contains(name)) value.className = `${value.className} ${name}`.trim(); },
+      remove(name) { value.className = value.className.split(' ').filter(part => part !== name).join(' '); },
+      toggle(name, force) { if (force ?? !this.contains(name)) this.add(name); else this.remove(name); },
+    };
+    return value;
   }
   document = {
     body: node('body'), activeElement: null, modal: false,
@@ -397,25 +499,43 @@ function resultClient(reducedMotion = false) {
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'photo-cabo', 'app.js'), 'utf8');
   const client = vm.runInNewContext(`${source}
     let wins = 0;
-    render = () => renderResults();
+    ${tableUI ? '' : 'render = () => renderResults();'}
     celebrate = () => { wins++; };
     playTone = () => {};
     connected = true;
     ({
       display(view) { state = view; renderResults(); },
       receive(view) { socketHandlers.state(view); },
-      celebrations() { return wins; }
+      celebrations() { return wins; },
+      select(owner, id) { chooseCard(owner, id); },
+      reset() { resetSeat(); },
+      queuedMoves() { return motionTimers.size; }
     });`, {
     document, window: { io: () => socket },
     localStorage: { getItem() { return null; } },
     history: { replaceState() {} }, location: { pathname: '/photo-cabo/' },
-    matchMedia: () => ({ matches: reducedMotion }),
+    matchMedia: () => media,
+    AbortController, URL, fetch: () => new Promise(() => {}),
+    Date: class extends Date { static now() { return clock; } },
+    setTimeout(callback, delay) { timers.set(++timerId, { at: clock + delay, callback }); return timerId; },
+    clearTimeout(id) { timers.delete(id); },
     requestAnimationFrame: callback => frames.push(callback),
     socketHandlers: handlers,
   });
   return {
     ...client, nodes, document, scrolls,
     flush() { for (const callback of frames.splice(0)) callback(); },
+    reduceMotion() { media.matches = true; motionChange?.({ matches: true }); },
+    tick(ms) {
+      const end = clock + ms;
+      while (true) {
+        const next = [...timers].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!next) break;
+        timers.delete(next[0]); clock = next[1].at; next[1].callback();
+      }
+      clock = end;
+    },
+    pendingTimers() { return timers.size; },
   };
 }
 
@@ -495,4 +615,153 @@ test('new results focus and scroll once, celebrate nonzero wins, respect reduced
     assert.equal(modal.scrolls.length, 1);
     assert.equal(modal.document.activeElement.id, 'results-title');
   }
+});
+
+function tableView(game, you) {
+  return {
+    room: { you, players: [{ name: 'Husein', connected: true }, { name: 'Fatema', connected: true }] },
+    game: game.view(you),
+  };
+}
+
+test('both players get a clear Cabo announcement and persistent final-turn instructions without duplicate alerts', () => {
+  const game = ready(fresh());
+  const clients = [resultClient(false, true), resultClient(false, true)];
+  clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+  game.act(0, { type: 'cabo' });
+  clients.forEach((client, seat) => {
+    client.receive(tableView(game, seat));
+    assert.equal(client.nodes.get('cabo-announcement').hidden, false);
+    assert.match(client.nodes.get('cabo-announcement').textContent, /Husein called CABO!/);
+    assert.match(client.nodes.get('cabo-status').textContent, seat === 0 ? /Fatema has one final turn/ : /Your FINAL turn/);
+    assert.match(client.nodes.get('prompt').textContent, seat === 0 ? /Fatema's final turn/ : /Your FINAL turn\. Draw a card/);
+    client.tick(6000);
+    client.receive(tableView(game, seat));
+    client.tick(500);
+    assert.equal(client.nodes.get('cabo-announcement').hidden, true, 'duplicate states must not extend or restart the alert');
+    assert.equal(client.nodes.get('cabo-status').hidden, false);
+  });
+  draw(game, 3);
+  game.act(1, { type: 'discard' });
+  clients.forEach((client, seat) => {
+    client.receive(tableView(game, seat));
+    assert.equal(client.nodes.get('cabo-status').hidden, true);
+    assert.equal(client.nodes.get('cabo-announcement').hidden, true);
+  });
+});
+
+test('replacement previews and both hand views keep stable spots and show the actual new-card source', () => {
+  for (const source of ['deck', 'discard']) {
+    const game = ready(fresh());
+    hand(game, 0, [4, 8, 4, 9]);
+    const clients = [resultClient(false, true), resultClient(false, true)];
+    clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+    draw(game, 2, source);
+    clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+    const ids = game.hands[0].map(slot => slot.id);
+    clients[0].select(0, ids[2]);
+    clients[0].select(0, ids[0]);
+    assert.match(clients[0].nodes.get('prompt').textContent, /New 2 \u2192 slot 1 if matched/);
+    assert.match(clients[0].nodes.get('actions').textContent, /If not matched: new card \u2192 slot 5/);
+    const preview = clients[0].nodes.get('own-hand').children;
+    assert.equal(preview[0].classList.contains('destination'), true);
+    assert.match(preview[0].textContent, /New here if matched/);
+    game.act(0, { type: 'exchange', slots: [ids[2], ids[0]] });
+    clients.forEach((client, seat) => {
+      const view = tableView(game, seat), snapshot = JSON.stringify(view);
+      client.receive(view);
+      assert.equal(JSON.stringify(view), snapshot);
+      const hand = client.nodes.get(seat === 0 ? 'own-hand' : 'opponent-hand').children;
+      assert.deepEqual(hand.map(slot => slot.dataset.tableSlot), ['0:1', '0:2', '0:3', '0:4']);
+      assert.match(hand[0].textContent, source === 'deck' ? /From mystery pile/ : /From discard/);
+      assert.match(hand[2].textContent, /Empty.*Slot 3.*To discard/);
+      assert.equal(hand[0].classList.contains('last-arrival'), true);
+      assert.match(client.nodes.get('table-feedback').textContent, /slots 1, 3 \u2192 Discard/);
+      assert.match(client.nodes.get('table-feedback').textContent, source === 'deck'
+        ? /Mystery pile \u2192 slot 1/ : /Discard \u2192 slot 1/);
+      const timers = client.pendingTimers();
+      client.receive(tableView(game, seat));
+      assert.equal(client.pendingTimers(), timers, 'a retried request or busy rerender must not replay movement');
+      client.tick(10000);
+      assert.equal(client.nodes.get('move-announcement').hidden, true);
+      assert.equal(hand[0].classList.contains('last-arrival'), true, 'persistent slot cues survive the brief announcement');
+      client.reset();
+      assert.equal(client.pendingTimers(), 0);
+      assert.equal(client.nodes.get('table-feedback').hidden, true);
+    });
+  }
+});
+
+test('both hands grow to six columns before wrapping and preserve sparse numbered spots', () => {
+  const game = ready(fresh()), client = resultClient(false, true);
+  for (const count of [4, 5, 6, 7]) {
+    for (const seat of [0, 1]) hand(game, seat, Array(count).fill(3));
+    client.receive(tableView(game, 0));
+    for (const id of ['own-hand', 'opponent-hand']) {
+      const container = client.nodes.get(id);
+      assert.equal(container.dataset.columns, String(Math.min(6, count)));
+      assert.equal(container.children.length, count);
+    }
+  }
+  for (const seat of [0, 1]) {
+    game.hands[seat] = game.hands[seat].filter(slot => [1, 3, 6].includes(slot.position));
+  }
+  client.receive(tableView(game, 0));
+  for (const id of ['own-hand', 'opponent-hand']) {
+    const container = client.nodes.get(id);
+    assert.equal(container.dataset.columns, '6');
+    assert.equal(container.children.length, 6);
+    assert.match(container.children[4].textContent, /Empty.*Slot 5/);
+    assert.match(container.children[5].textContent, /Slot 6/);
+  }
+  for (const seat of [0, 1]) hand(game, seat, [1, 2, 3, 4]);
+  client.receive(tableView(game, 0));
+  for (const id of ['own-hand', 'opponent-hand']) {
+    assert.equal(client.nodes.get(id).dataset.columns, '4');
+  }
+});
+
+test('reconnect snapshots do not replay old card flights; reduced motion and reset cancel pending movement', () => {
+  const game = ready(fresh());
+  draw(game, 3);
+  game.act(0, { type: 'exchange', slots: [game.hands[0][1].id] });
+  const resumed = resultClient(false, true);
+  resumed.receive(tableView(game, 1));
+  assert.equal(resumed.queuedMoves(), 0);
+  assert.equal(resumed.pendingTimers(), 0);
+  assert.match(resumed.nodes.get('table-feedback').textContent, /slot 2/);
+  for (const reduced of [false, true]) {
+    const client = resultClient(reduced, true), next = ready(fresh());
+    client.receive(tableView(next, 0));
+    draw(next, 2);
+    client.receive(tableView(next, 0));
+    next.act(0, { type: 'exchange', slots: [next.hands[0][0].id] });
+    client.receive(tableView(next, 0));
+    assert.equal(client.queuedMoves() > 0, !reduced);
+    client.reduceMotion();
+    assert.equal(client.queuedMoves(), 0);
+    client.reset();
+    client.tick(10000);
+    assert.equal(client.nodes.get('move-announcement').hidden, true);
+    assert.equal(client.pendingTimers(), 0);
+  }
+});
+
+test('rapid table updates do not build a stale animation backlog or delay the actual turn', () => {
+  const game = ready(fresh()), client = resultClient(false, true);
+  client.receive(tableView(game, 0));
+  for (let turn = 0; turn < 8; turn++) {
+    const actor = game.turn;
+    draw(game, 3);
+    client.receive(tableView(game, 0));
+    game.act(actor, { type: 'discard' });
+    client.receive(tableView(game, 0));
+    assert.ok(client.queuedMoves() <= 2, 'old animation queues are compacted to recent feedback');
+    assert.match(client.nodes.get('prompt').textContent, game.turn === 0 ? /Your turn/ : /Fatema's turn/);
+  }
+  assert.equal(game.turnNumber, 8);
+  client.reset();
+  client.tick(60000);
+  assert.equal(client.pendingTimers(), 0);
+  assert.equal(client.nodes.get('move-announcement').hidden, true);
 });

@@ -19,7 +19,7 @@ A guest leaving before the deal frees their chair. The host leaving, or either p
 - `lib/photoCabo/game.js`: authoritative, transport-independent game engine and player-specific views.
 - `lib/photoCabo/rooms.js`: single shared table, public availability, reconnect credentials, Socket.IO validation, cleanup, and private delivery.
 - `public/photo-cabo/index.html`, `style.css`, `app.js`: mobile-first lobby, photo cards, prompts, actions, results, original rules summary, and optional synthesized sounds.
-- `tools/photo-cabo.test.js`: dependency-free engine, room, and result-UI tests. Run `npm run photo-cabo:test`.
+- `tools/photo-cabo.test.js`: dependency-free engine, room, result-UI, and tabletop-feedback tests. Run `npm run photo-cabo:test`.
 - `server.js`: attaches the `/photo-cabo` namespace. There are no changes to the older Ludo or Deal game engines.
 - `public/index.html`: game-room entry.
 
@@ -52,6 +52,27 @@ After drawing, tap two or more of your own cards, then **Trade 2 matching cards*
 For example, exchanging two 5s for a drawn 2 removes both 5s and keeps one 2, shrinking a four-card hand to three. If the selected cards are different numbers, they stay in the hand face up and the drawn card is added. A failed attempt with three or more selected cards also adds one unseen deck card, if available.
 
 This is a turn-based exchange after drawing, not an extra out-of-turn discard or a way to remove a group without taking a replacement card.
+
+## Tabletop feedback and physical card positions
+
+Cards occupy stable, numbered spots. Hands start with four normal-size columns; a fifth or sixth spot makes the cards smaller to keep them in one row. Slot seven starts a second row, with at most six columns. This applies to both hands and uses the highest occupied position, including intervening empty spots, so shrinking a hand does not silently move cards into different slots. Both players see the same slot numbers for a hand. When cards leave, empty spots remain: the other cards do not slide over or get renumbered. Opaque slot IDs and their one-based `position` belong to table locations, not card identities.
+
+- **Preview before replacing:** selecting cards marks the destination with **New card here** (or **New here if matched**). A successful group replacement keeps the **lowest-numbered selected slot** (the first in table order), regardless of click order. The prompt names that slot before confirmation. Other selected spots clear.
+- **Successful replacement:** both players see the selected cards turn face up and move to Discard, followed by the incoming card travelling from the drawn-card spot into its destination. Brief announcements and persistent slot labels distinguish **Mystery pile** from **Discard**. The latest hand-change markers remain through unrelated draws and rerenders until another hand change or a new round.
+- **Failed groups:** selected cards stay face up in their original spots. The incoming card is appended after the highest-numbered occupied position. A failed 3+ attempt adds an unseen penalty card in the following position when available. Pre-action copy and post-action cues explicitly identify these destinations.
+- **Draw, discard, and blind Swap:** cards also travel from the chosen pile into the draw spot, from there into Discard, or between the two swapped table spots. A hidden card's flight uses its ordinary back, never its secret face.
+- **Cabo call:** both players get a prominent, non-blocking 6.5-second **[Name] called CABO!** alert. A high-contrast banner above the local hand persists through the final turn, telling the caller to wait and the other player to finish one last turn. The bold prompt also says **Your FINAL turn**. Open rules/confirmation dialogs defer the transient alert until closed; the persistent status remains available.
+- **Local instructions:** the short, bold action prompt sits immediately above your hand, not inside the pile tray. It names the current action and, during replacement, the destination.
+
+The latest public move is also described below the piles and in a brief on-screen notice, so a change to an offscreen opponent hand is not silent. Motion overlays never intercept taps, lock controls, delay actions or change turns. Reduced motion keeps the written announcements and slot cues but omits card flights, including when the preference changes mid-flight. Rapid updates compact old queued motion rather than replaying a long stale animation backlog.
+
+### Public movement metadata
+
+The authoritative engine includes a bounded `tableMoves` list in both private player views. Its per-round, increasing IDs identify public draws, exchanges, discards/powers, swaps and Cabo calls. Each event names the acting seat, source pile and relevant slot IDs/positions. Exchange events include the actual destination, group outcome, outgoing revealed cards, and separate incoming/penalty destinations.
+
+Only already-public faces appear in this shared metadata: discarded/revealed outgoing cards, discard-pile draws and face-up cards being swapped. **A private mystery draw, hidden replacement, hidden swap card or penalty value must remain `null`, including for the actor in the shared event.** The actor's existing private `drawn`/peek fields remain separate. Movement must never reveal an incoming mystery value to the other player.
+
+The client deduplicates action IDs, skips old flight history on a reconnect snapshot, and uses the latest public event for static cues. Busy rerenders and duplicate request acknowledgements do not replay actions. Round changes, rematches, leaving, session replacement and reset clear motion/announcements; disconnect cancels motion while preserving the saved hand. Public move history resets for each round.
 
 ## Reading the round result
 
@@ -124,6 +145,8 @@ Cleanup runs every 30 seconds, and every new connection/request also checks expi
 
 Client result tests also cover explicit winners/ties, both card totals versus awarded points, final match winners, nonzero-score celebrations, once-only focus/scroll, reduced motion, and deferral until dialogs close.
 
+Tabletop tests cover public/private movement faces for both seats, actual source piles, lowest-numbered-slot placement independent of click order, stable positions and cleared spots, failed groups and unseen penalties, blind-swap endpoints, bounded move history, Cabo alerts/final-turn prompts, duplicate-state suppression, reconnect snapshots, reset/reduced-motion cancellation and rapid-update backlog compaction.
+
 For changes that touch shared photo behavior, run the focused combined suite:
 ```powershell
 node --test tools\photo-cabo.test.js tools\tiles-renderer.test.js
@@ -137,3 +160,4 @@ For browser checks use disposable profiles and an isolated server, never a runni
 - A nonzero-score winner is highlighted and celebrated; readiness updates do not refocus/re-scroll; an open dialog defers the announcement until closed.
 - A waiting or connected active table resets after the idle deadline and becomes creatable again. Use an isolated test clock for expiry checks, not a shared live table.
 - Reduced motion and narrow screens work, and the original photo-selection state is unchanged.
+- Both phones see Cabo called, the correct final-turn instruction, and the eventual reveal. Both can follow Mystery/Discard replacements and blind swaps; outgoing group cards are public, but mystery arrivals and penalty cards remain backs. A reverse-order group selection still previews and uses the lowest-numbered selected slot, with no renumbering or unintended card sliding.
