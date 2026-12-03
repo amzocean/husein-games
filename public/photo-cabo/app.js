@@ -290,7 +290,7 @@ function renderMove() {
     title = 'A little pause.';
     copy = 'Your partner is reconnecting. The table and your cards are staying right here.';
   } else if (game.phase === 'peek') {
-    title = game.ready[me] ? 'Cards tucked. Poker face on.' : `A little look: ${game.initialPeeks.length} of 2`;
+    title = game.ready[me] ? 'Cards tucked. Keep them guessing.' : `A little look: ${game.initialPeeks.length} of 2`;
     copy = game.ready[me] ? `Waiting for ${partner} to remember their two cards.` :
       'Tap any two of your own cards. Remember their photos and numbers, then tuck them away.';
     if (!game.ready[me]) add('Tuck them away \u2665', { type: 'ready' }, 'primary', game.initialPeeks.length !== 2, 'ready');
@@ -300,7 +300,7 @@ function renderMove() {
   } else if (!mine) {
     title = `${partner} is thinking...`;
     copy = game.caller === me ? 'You called Cabo. This is their final turn. Fingers crossed!' :
-      'Keep your poker face. Their private draws and peeks are theirs alone.';
+      'Keep them guessing. Their private draws and peeks are theirs alone.';
   } else if (game.phase === 'turn') {
     title = game.caller !== null ? 'One last little trick.' : 'Your turn. Make it a good one.';
     copy = 'Tap the mystery pile to draw, or take the visible discard.';
