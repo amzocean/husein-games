@@ -94,8 +94,13 @@ button:active { transform: scale(0.95); }
 .mode-option small { margin-top: 4px; font-size: .76rem; line-height: 1.5; font-weight: 400; color: #75656e; }
 .mode-options fieldset:disabled .mode-option { cursor: default; }
 .mode-help { margin: 8px 0; color: #75656e; font-size: .76rem; line-height: 1.5; }
-.mode-summary { margin: 8px 0; padding: 9px 12px; border-radius: 11px; background: #fff; border: 1px solid #eadde1; font-size: .72rem; line-height: 1.5; }
-.mode-summary strong { display: block; color: #a43959; font-size: .83rem; margin-bottom: 3px; }
+.header-action { width: 40px; height: 40px; margin: 6px 0; padding: 4px; background: none; color: #a43959; font-size: 1.4rem; line-height: 1; }
+.mode-info { width: min(360px, calc(100% - 32px)); max-height: calc(100% - 40px); overflow-y: auto; margin: auto; padding: 22px; border: 1px solid #eadde1; border-radius: 16px; background: #fffaf7; color: #43352a; font-family: inherit; font-size: .85rem; line-height: 1.6; box-shadow: 0 8px 32px rgba(0,0,0,.15); }
+.mode-info::backdrop { background: rgba(44,23,32,.35); }
+.mode-info h2 { margin-bottom: 10px; color: #a43959; font-size: 1.2rem; }
+.mode-info ul { margin: 12px 0; padding-left: 20px; }
+.mode-info form { text-align: right; }
+.mode-info button { margin: 4px 0 0; padding: 10px 18px; font-size: .85rem; }
 .player-badges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0; text-align: left; }
 .player-badge { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px; border: 1px solid var(--player-light); border-radius: 12px; background: linear-gradient(120deg, #fff 45%, var(--player-light)); }
 .player-badge.is-current { border-color: var(--player-color); box-shadow: 0 0 0 1px var(--player-color), 0 2px 8px rgba(0,0,0,.06); }
@@ -182,8 +187,19 @@ button:active { transform: scale(0.95); }
 <body>
 <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px;position:relative;z-index:1;">
   <h1>🎲 H&F Ludo</h1>
-  <button id="soundToggle" onclick="toggleSound()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;padding:4px;">🔊</button>
+  <button id="soundToggle" class="header-action" onclick="toggleSound()" aria-label="Toggle sound">🔊</button>
+  <button id="modeInfoButton" class="header-action" onclick="openModeInfo()" aria-label="Game rules" aria-haspopup="dialog" aria-controls="modeInfoDialog" title="Game rules" hidden>ⓘ</button>
 </div>
+<dialog id="modeInfoDialog" class="mode-info" aria-labelledby="activeModeName" aria-describedby="activeModeRules">
+  <h2 id="activeModeName"></h2>
+  <p id="activeModeRules"></p>
+  <ul>
+    <li>2-4 players, one die and four pieces each.</li>
+    <li>Land exactly on home. Bring all four pieces home to win.</li>
+    <li>Rolling a 6, capturing, or getting a piece home grants another turn.</li>
+  </ul>
+  <form method="dialog"><button class="btn-primary">Got it</button></form>
+</dialog>
 <div id="ui">
   <!-- IDLE screen -->
   <div id="screen-idle" class="screen">
@@ -224,7 +240,6 @@ button:active { transform: scale(0.95); }
 
   <!-- PLAYING screen -->
   <div id="screen-playing" class="screen">
-    <div class="mode-summary"><strong id="activeModeName"></strong><span id="activeModeRules"></span></div>
     <div class="status-bar">
       <div id="turnInfo" class="turn-indicator"></div>
       <div class="turn-timer-bar"><div id="turnTimerInner" class="turn-timer-inner"></div></div>
@@ -285,7 +300,6 @@ button:active { transform: scale(0.95); }
 
   <!-- FINISHED screen -->
   <div id="screen-finished" class="screen">
-    <p id="finishedMode" class="mode-help"></p>
     <div id="finishedPlayerBadges" class="player-badges" role="list" aria-label="Final pieces home"></div>
     <canvas id="boardFinished"></canvas>
     <div id="winnerMsg" style="margin:16px 0;font-size:1.3rem;font-weight:700;font-family:'Playfair Display',Georgia,serif;color:#c44569;"></div>
@@ -1055,6 +1069,7 @@ function showScreen(name) {
 function render() {
   const errorEl = document.getElementById('errorMsg');
   errorEl.textContent = '';
+  renderModeInfo();
   if (state.phase !== 'playing' && state.phase !== 'finished') clearCommentary();
 
   if (state.phase === 'idle') {
@@ -1172,12 +1187,29 @@ function renderPlayerBadges(containerId) {
   document.getElementById(containerId).replaceChildren(...badges);
 }
 
-function renderPlaying() {
+function renderModeInfo() {
+  const active = state.phase === 'playing' || state.phase === 'finished';
+  document.getElementById('modeInfoButton').hidden = !active;
+  const dialog = document.getElementById('modeInfoDialog');
+  if (!active) {
+    if (dialog.open) dialog.close();
+    return;
+  }
   const quickClash = state.mode === 'quick-clash';
   document.getElementById('activeModeName').textContent = quickClash ? 'Quick Clash' : 'Classic Ludo';
   document.getElementById('activeModeRules').textContent = quickClash
-    ? 'Enter on 1 or 6. Only coloured starts and home lanes are safe. All four home to win.'
-    : 'Enter on 6. Stars and coloured starts are safe. All four home to win.';
+    ? 'One piece starts out. Enter on 1 or 6. Only coloured starts and home lanes are safe.'
+    : 'All pieces start in base. Enter on 6. Stars and coloured starts are safe.';
+}
+
+function openModeInfo() {
+  if (state.phase !== 'playing' && state.phase !== 'finished') return;
+  renderModeInfo();
+  const dialog = document.getElementById('modeInfoDialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+function renderPlaying() {
   renderPlayerBadges('playerBadges');
   if (!boardCanvas) {
     boardCanvas = document.getElementById('board');
@@ -1253,7 +1285,6 @@ function renderPlaying() {
 }
 
 function renderFinished() {
-  document.getElementById('finishedMode').textContent = state.mode === 'quick-clash' ? 'Quick Clash' : 'Classic Ludo';
   renderPlayerBadges('finishedPlayerBadges');
   renderCommentary();
   if (!finishedCanvas) {

@@ -53,8 +53,10 @@ Single file containing all HTML, CSS, and JavaScript.
 ### Screens (CSS class `.screen`, toggled via `.active`)
 1. **`screen-idle`** — No game running. Shows "Create Game" button with name input.
 2. **`screen-lobby`** — Game created, waiting for players. Shows player list with color dots, join form, host-only mode choice with 2-4 connected players, shared selection summary, and start button (creator only, 2+ connected players required).
-3. **`screen-playing`** — Active game. Mode/rules summary, player badges/home-progress dots, Canvas board, dice button, turn indicator, pick/no-move hints, capture banner, turn timer bar, emoji reaction bar, chat panel, exit/end game buttons. Debug panel exists in HTML but is hidden (activation code commented out).
+3. **`screen-playing`** — Active game. Player badges/home-progress dots, Canvas board, dice button, turn indicator, pick/no-move hints, capture banner, turn timer bar, emoji reaction bar, chat panel, exit/end game buttons. Debug panel exists in HTML but is hidden (activation code commented out).
 4. **`screen-finished`** — Game over. Shows final home-progress badges, board state, winner message, and "New Game" button.
+
+The header's **info button next to the speaker** opens the current mode's rules in a native modal dialog, instead of a permanent Classic/Quick Clash banner above either board. It includes mode-specific entry/safety rules plus shared player, exact-finish and bonus-turn rules. Available while playing and finished; hidden in idle/lobby, where the existing mode selector remains unchanged. "Got it" or Escape dismisses it, native dialog focus handling returns to the opener, and resetting the game closes it automatically. Normal state updates do not dismiss it or pause play.
 
 ### Board Geometry (15×15 grid, Canvas)
 - Common path: 52 cells, `PATH[0]` = (13,6), goes clockwise

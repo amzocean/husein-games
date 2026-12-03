@@ -430,6 +430,7 @@ function client(options = {}) {
       style: { setProperty(key, value) { this[key] = value; } },
       className: '', children: [], attributes: {},
       innerHTML: '', textContent: '', width: 300, height: 300,
+      open: false, showModal() { this.open = true; }, close() { this.open = false; },
       appendChild(child) { this.children.push(child); },
       replaceChildren(...children) { this.children = children; },
       setAttribute(key, value) { this.attributes[key] = value; },
@@ -450,7 +451,7 @@ function client(options = {}) {
   const api = vm.runInNewContext(clientSource + `\n({
     setState(value, sessionId) { state = value; mySessionId = sessionId; cellSize = 20; },
     setDiceAnimating(value) { diceAnimating = value; },
-    getValidTokenIndices, renderLobby, renderPlaying, renderFinished, renderPlayerBadges,
+    getValidTokenIndices, render, renderLobby, renderPlaying, renderFinished, renderPlayerBadges, openModeInfo,
     get captureActive() { return captureFlash !== null; },
     draw() { drawBoard(document.getElementById('board').getContext('2d'), document.getElementById('board')); }
   })`, {
@@ -541,14 +542,14 @@ test('lobby selection is host-only, uses connected counts, and shows the shared 
   assert.equal(browser.get('modeClassic').checked, true);
 });
 
-test('playing and finished boards remove only Quick Clash neutral stars and name the locked mode', () => {
+test('playing and finished boards keep mode-specific stars and put the locked rules in the info dialog', () => {
   const browser = client();
   for (const mode of ['classic', 'quick-clash']) {
     const room = table(2, mode);
     const state = room.host.state;
     browser.api.setState(state, room.host.sessionId);
     browser.texts.length = 0;
-    browser.api.renderPlaying();
+    browser.api.render();
     assert.equal(browser.texts.filter(text => text === '\u2605').length, mode === 'classic' ? 4 : 0);
     assert.equal(browser.get('activeModeName').textContent, mode === 'classic' ? 'Classic Ludo' : 'Quick Clash');
     assert.match(browser.get('activeModeRules').textContent, mode === 'classic' ? /Enter on 6/ : /Enter on 1 or 6/);
@@ -556,12 +557,39 @@ test('playing and finished boards remove only Quick Clash neutral stars and name
     state.winner = 'red';
     browser.api.setState(state, room.host.sessionId);
     browser.texts.length = 0;
-    browser.api.renderFinished();
+    browser.api.render();
     assert.equal(browser.texts.filter(text => text === '\u2605').length, mode === 'classic' ? 4 : 0);
-    assert.equal(browser.get('finishedMode').textContent, mode === 'classic' ? 'Classic Ludo' : 'Quick Clash');
+    assert.equal(browser.get('activeModeName').textContent, mode === 'classic' ? 'Classic Ludo' : 'Quick Clash');
+    assert.equal(browser.get('modeInfoButton').hidden, false);
+    assert.equal(browser.get('modeInfoDialog').open, false, 'rules are not shown above the board');
   }
 });
 
+test('mode info opens only during a game, survives normal updates, and closes on reset', () => {
+  const browser = client();
+  const room = table(2, 'quick-clash');
+  const state = room.host.state;
+  const original = JSON.stringify(state);
+  browser.receive('state', state);
+  browser.api.openModeInfo();
+  browser.api.openModeInfo();
+  assert.equal(browser.get('modeInfoDialog').open, true);
+  assert.match(browser.get('activeModeRules').textContent, /One piece starts out\. Enter on 1 or 6/);
+  browser.receive('state', structuredClone(state));
+  assert.equal(browser.get('modeInfoDialog').open, true, 'state broadcasts do not dismiss the rules');
+  browser.receive('state', { ...state, phase: 'finished', winner: 'red' });
+  assert.equal(browser.get('modeInfoButton').hidden, false);
+  assert.equal(browser.get('modeInfoDialog').open, true);
+  browser.receive('state', { phase: 'idle' });
+  assert.equal(browser.get('modeInfoDialog').open, false);
+  assert.equal(browser.get('modeInfoButton').hidden, true);
+  browser.api.openModeInfo();
+  assert.equal(browser.get('modeInfoDialog').open, false);
+  browser.receive('state', { ...state, phase: 'lobby' });
+  assert.equal(browser.get('modeInfoButton').hidden, true, 'lobby keeps its existing mode selector instead');
+  assert.equal(JSON.stringify(state), original);
+  assert.deepEqual(browser.sent, []);
+});
 function descendants(node, className) {
   return node.children.flatMap(child => [
     ...(child.classList.contains(className) ? [child] : []),
