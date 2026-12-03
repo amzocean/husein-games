@@ -24,7 +24,7 @@ function table(playerCount = 2, mode) {
   };
   const api = vm.runInNewContext(ludoSource + `\n({
     get game() { return game; },
-    canMoveToken, moveToken, checkCapture, getClientState, startAutoPlayTimer
+    canMoveToken, moveToken, checkCapture, getClientState, startAutoPlayTimer, isTokenThreatened
   })`, {
     io: { of: () => namespace },
     crypto,
@@ -42,6 +42,7 @@ function table(playerCount = 2, mode) {
     const messages = [];
     const socket = {
       id: crypto.randomUUID(),
+      messages,
       on(event, handler) { handlers.set(event, handler); },
       emit(event, data) { messages.push({ event, data: structuredClone(data) }); },
       fire(event, data) {
@@ -213,6 +214,8 @@ test('third and fourth players can enter on 1 in every move path and pass the tu
       assert.equal(room.api.game.tokens[color][0], 1, `${playerCount} players, ${route}`);
       assert.equal(room.api.game.currentPlayerIndex, 0, `${playerCount} players, ${route}`);
       assert.equal(room.api.game.phase, 'playing');
+      assert.equal(comments(room).length, 1, 'entry on 1 gets move-aware commentary');
+      assert.ok(comments(room)[0].commentary.startsWith(`Guest ${playerCount - 1}: `));
     }
   }
 });
@@ -284,6 +287,130 @@ test('all four starts stay safe, all four neutral stars become capturable, and h
   }
 });
 
+function comments(room) {
+  return room.host.messages.filter(message => message.event === 'state' && message.data.commentary).map(message => message.data);
+}
+
+test('all five move paths prioritize named captures, home progress, home-lane entry and wins in both modes', () => {
+  for (const mode of ['classic', 'quick-clash']) {
+    for (const route of ['manual', 'roll', 'auto-roll', 'auto-pick', 'debug']) {
+      for (const scenario of ['capture', 'home', 'one-left', 'home-lane', 'win']) {
+        const room = table(2, mode);
+        const game = room.api.game;
+        game.tokens.red = [55, 0, 0, 0];
+        let value = 2;
+        let expected = /1\/4 home/;
+        if (scenario === 'capture') {
+          game.tokens.red = [7, 0, 0, 0];
+          game.tokens.green = [49, 0, 0, 0];
+          value = 3;
+          expected = /Guest 1's piece sent back to base/;
+        } else if (scenario === 'one-left') {
+          game.tokens.red = [55, 57, 57, 0];
+          expected = /3\/4 home - just one piece left/;
+        } else if (scenario === 'home-lane') {
+          game.tokens.red = [50, 0, 0, 0];
+          value = 3;
+          expected = /4 steps/;
+        } else if (scenario === 'win') {
+          game.tokens.red = [55, 57, 57, 57];
+          expected = /All 4 pieces home/;
+        }
+        if (scenario !== 'home-lane') game.commentaryTurn = game.turnNumber;
+        completeMove(room, route, value);
+        const lines = comments(room);
+        assert.equal(lines.length, 1, `${mode}, ${route}, ${scenario}: exactly one comment`);
+        assert.match(lines[0].commentary, /^Host: /);
+        assert.match(lines[0].commentary, expected);
+        assert.equal(lines[0].commentaryId, 1);
+        assert.equal(game.commentary, null, 'broadcast consumes commentary, including on win');
+      }
+    }
+  }
+});
+
+test('rolls do not steal the move cooldown or comment on unchosen moves; no-move reasons match the board', () => {
+  for (const mode of ['classic', 'quick-clash']) {
+    const room = table(2, mode);
+    const game = room.api.game;
+    game.tokens.red = [56, 55, 57, 57];
+    game.diceBag.red = [1];
+    room.host.fire('roll', room.host.sessionId);
+    assert.equal(comments(room).length, 0, 'wait for the actual token selection');
+    assert.equal(game.commentaryTurn, -99);
+    room.host.fire('move', { sessionId: room.host.sessionId, tokenIndex: 0 });
+    assert.match(comments(room)[0].commentary, /3\/4 home/);
+    assert.deepEqual(Array.from(game.tokens.red), [57, 55, 57, 57]);
+
+    for (const route of ['roll', 'auto-roll', 'auto-pick', 'debug']) {
+      const base = table(2, mode);
+      base.api.game.tokens.red = [0, 57, 57, 57];
+      completeMove(base, route, 3);
+      const message = comments(base)[0].commentary;
+      assert.match(message, /3/);
+      assert.match(message, mode === 'classic' ? /needs? 6/i : /needs? 1 or 6/i);
+      const home = table(2, mode);
+      home.api.game.tokens.red = [56, 57, 57, 57];
+      completeMove(home, route, 3);
+      assert.match(comments(home)[0].commentary, /home|ghar/i);
+      assert.match(comments(home)[0].commentary, /3/);
+    }
+  }
+});
+
+test('commentary distinguishes real safety, escapes, repeated threats and multiple captured pieces', () => {
+  for (const mode of ['classic', 'quick-clash']) {
+    const safe = table(2, mode);
+    safe.api.game.tokens.red = [7, 57, 57, 57];
+    completeMove(safe, 'manual', 2);
+    if (mode === 'classic') assert.match(comments(safe)[0].commentary, /safe/i);
+    else assert.equal(comments(safe).length, 0, 'Quick Clash neutral stars provide no safety');
+    const escape = table(2, mode);
+    escape.api.game.tokens.red = [6, 57, 57, 57];
+    escape.api.game.tokens.green = [40, 0, 0, 0];
+    completeMove(escape, 'manual', 2);
+    assert.match(comments(escape)[0].commentary, /capture|escape/i);
+    const threatened = table(3, mode);
+    threatened.api.game.tokens.red = [6, 57, 57, 57];
+    threatened.api.game.tokens.green = [40, 0, 0, 0];
+    threatened.api.game.tokens.yellow = [32, 0, 0, 0];
+    completeMove(threatened, 'manual', 2);
+    assert.equal(comments(threatened).length, 0, 'another opponent can still capture this piece');
+    const quiet = table(2, mode);
+    quiet.api.game.tokens.red = [3, 57, 57, 57];
+    completeMove(quiet, 'roll', 1);
+    assert.equal(comments(quiet).length, 0, 'ordinary low rolls no longer generate filler');
+    const six = table(2, mode);
+    six.api.game.tokens.red = [4, 57, 57, 57];
+    completeMove(six, 'roll', 6);
+    assert.equal(comments(six).length, 1, 'a six can still celebrate an otherwise ordinary completed move');
+    assert.match(comments(six)[0].commentary, /^Host: /);
+    assert.equal(six.api.game.currentPlayerIndex, 0, 'six still grants its usual extra turn');
+  }
+  const stacked = table(3, 'quick-clash');
+  stacked.api.game.tokens.red = [7, 0, 0, 0];
+  stacked.api.game.tokens.green = [48, 48, 0, 0];
+  stacked.api.game.tokens.yellow = [35, 0, 0, 0];
+  completeMove(stacked, 'manual', 2);
+  assert.match(comments(stacked)[0].commentary, /Guest 1's 2 pieces, Guest 2's piece sent back to base/);
+});
+
+test('threat analysis accounts for path wrap, home-lane boundaries, safe squares and disconnected players', () => {
+  const room = table(2, 'classic');
+  const game = room.api.game;
+  game.tokens.green = [37, 0, 0, 0];
+  assert.equal(room.api.isTokenThreatened('red', 3, game.tokens), true, 'capture across path index zero');
+  game.tokens.green = [51, 0, 0, 0];
+  assert.equal(room.api.isTokenThreatened('red', 13, game.tokens), false, 'opponent enters its home lane instead');
+  game.tokens.green = [42, 0, 0, 0];
+  assert.equal(room.api.isTokenThreatened('red', 9, game.tokens), false, 'Classic star is safe');
+  game.mode = 'quick-clash';
+  assert.equal(room.api.isTokenThreatened('red', 9, game.tokens), true, 'Quick Clash neutral star is exposed');
+  game.players[1].connected = false;
+  assert.equal(room.api.isTokenThreatened('red', 9, game.tokens), false, 'disconnected opponent cannot take a turn');
+  assert.equal(room.api.isTokenThreatened('red', 52, game.tokens), false);
+});
+
 function client(options = {}) {
   const elements = new Map();
   const texts = [];
@@ -322,6 +449,7 @@ function client(options = {}) {
   }
   const api = vm.runInNewContext(clientSource + `\n({
     setState(value, sessionId) { state = value; mySessionId = sessionId; cellSize = 20; },
+    setDiceAnimating(value) { diceAnimating = value; },
     getValidTokenIndices, renderLobby, renderPlaying, renderFinished, renderPlayerBadges,
     get captureActive() { return captureFlash !== null; },
     draw() { drawBoard(document.getElementById('board').getContext('2d'), document.getElementById('board')); }
@@ -548,4 +676,40 @@ test('initial snapshots do not replay captures; reduced motion keeps the readabl
   assert.equal(reduced.get('captureBanner').style.display, 'flex');
   reduced.tick(1000);
   assert.equal(reduced.get('captureBanner').style.display, 'none');
+});
+
+test('commentary survives dice delays, does not replay on rerender, and shows the winning play on the finished screen', () => {
+  const browser = client();
+  const room = table(2, 'quick-clash');
+  const state = room.host.state;
+  const message = "<img src=x>: 3/4 home - just one piece left!";
+  browser.api.setState(state, room.host.sessionId);
+  browser.api.setDiceAnimating(true);
+  browser.receive('state', { ...state, commentary: message, commentaryId: 1 });
+  assert.notEqual(browser.get('commentaryToast').style.display, 'block');
+  browser.receive('state', { ...state, commentary: null, commentaryId: 1 });
+  browser.api.setDiceAnimating(false);
+  browser.tick(100);
+  assert.equal(browser.get('commentaryToast').textContent, message, 'delayed display retains the original event, not mutable state');
+  assert.equal(browser.get('commentaryToast').innerHTML, '');
+  browser.tick(1000);
+  browser.receive('state', { ...state, commentary: message, commentaryId: 1 });
+  browser.tick(2500);
+  assert.equal(browser.get('commentaryToast').style.display, 'none', 'rebroadcast must not extend display');
+  browser.receive('state', { ...state, commentary: message, commentaryId: 2 });
+  assert.equal(browser.get('commentaryToast').style.display, 'block', 'a new event with identical text is not lost');
+  browser.receive('state', { ...state, phase: 'finished', winner: 'red', commentary: 'Host: All 4 pieces home!', commentaryId: 3 });
+  assert.equal(browser.get('finishedCommentaryToast').textContent, 'Host: All 4 pieces home!');
+  assert.equal(browser.get('finishedCommentaryToast').style.display, 'block');
+  assert.equal(browser.get('commentaryToast').style.display, 'none');
+  browser.receive('state', { phase: 'idle' });
+  browser.tick(5000);
+  assert.equal(browser.get('finishedCommentaryToast').style.display, 'none');
+  browser.api.setDiceAnimating(true);
+  browser.receive('state', { ...state, commentary: message, commentaryId: 1 });
+  browser.receive('state', { phase: 'idle' });
+  browser.api.setDiceAnimating(false);
+  browser.tick(100);
+  assert.equal(browser.get('commentaryToast').style.display, 'none', 'reset cancels pending messages');
+  assert.deepEqual(browser.sent, []);
 });

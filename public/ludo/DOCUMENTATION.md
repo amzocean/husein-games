@@ -352,32 +352,33 @@ COMMENTARY_COOLDOWN = 2             // minimum turns between non-forced comments
 ### Commentary System
 Server-side commentary generates English + Hinglish toast messages for game events. Indian cultural flavor (cricket, chai, monsoon, Bollywood, auto-rickshaws) — no American pop culture references.
 
-**10 event pools** (~350+ total lines across all pools):
+**Play first, dice second**: `moveToken()` snapshots the board and calls `addMoveCommentary()` once after a successful move. This shared hook covers manual moves, single-choice auto-moves, idle auto-roll/move, idle auto-pick, and debug moves without duplicating commentary in five handlers. Comments describe completed moves, not unchosen opportunities or recommended moves.
 
-| Pool | ~Count | Trigger | Cooldown |
-|------|--------|---------|----------|
-| `capture` | 35+ | Token captured | Bypasses cooldown |
-| `six` | 30+ | Rolled a 6 (first consecutive) | Normal |
-| `doubleSix` | 20+ | 2+ consecutive 6s | Bypasses cooldown |
-| `stuck` | 25+ | No valid moves after roll | Normal |
-| `leaveBase` | 25+ | Token leaves base | Normal |
-| `reachHome` | 25+ | Token reaches home (step 57) | Normal |
-| `win` | 25+ | Game won | Bypasses cooldown |
-| `one` | 25+ | Rolled a 1 | Normal |
-| `two` | 25+ | Rolled a 2 | Normal |
-| `three` | 25+ | Rolled a 3 | Normal |
-| `four` | 25+ | Rolled a 4 | Normal |
-| `five` | 25+ | Rolled a 5 | Normal |
+| Priority / pool | Trigger and factual context | Cooldown |
+|-----------------|-----------------------------|----------|
+| 1. `win` | Names the player whose fourth piece actually reaches step 57 | Bypasses |
+| 2. `capture` | Names the attacker and every victim, including multiple pieces/colours captured together | Bypasses |
+| 3. `reachHome` | Reports the actual `N/4 home`; at three, calls out the final remaining piece | Bypasses |
+| 4. `homeLane` | Crosses from the common path into steps 52-56; reports distance to finish | Normal |
+| 5. `leaveBase` | A piece actually enters, including entry on 1 in Quick Clash | Normal |
+| 6. `safeLanding` | Moves from an unsafe common square onto a mode-specific safe square | Normal |
+| 7. `escape` | Previously threatened piece moves beyond every connected opponent's one-roll capture reach | Normal |
+| 8. `six` | Six-based banter only if the completed move has no higher-priority event | Normal |
+| `stuckBase` | No legal move because remaining pieces are in base; names the rolled value and correct entry rule (6, or 1/6) | Normal |
+| `stuckHome` | No legal move because the roll overshoots remaining home-lane pieces | Normal |
+| `stuck` | General no-legal-move fallback | Normal |
 
-> Note: Pool names `one`–`five` are keyed by dice value string (e.g. `"1"`, `"2"`... `"5"`) in the `COMMENTARY_MASTER` object.
+Ordinary rolls of 1-5 no longer generate filler, and rolling never consumes the move-comment cooldown. Legacy `one`-`five` and `doubleSix` text remains in the master collection but is not triggered. Existing celebratory Hinglish pools remain for captures, home arrivals, entries, sixes and wins; player names and factual context are added rather than replacing that tone.
 
-**Shuffle**: On game start, each pool is deep-copied and shuffled (Fisher-Yates with `crypto.randomInt`) into `game.COMMENTARY`. Messages are popped from the shuffled array — once all are used, the pool is re-shuffled from master.
+**Threats and safety**: Use the same safe-square helper as capture resolution. Classic stars are safe; Quick Clash neutral stars are not. Threat checks account for common-path wrap, ignore disconnected attackers, and require the attacking piece to stay on its common path rather than turn into its own home lane. "Immediate capture range" means one legal roll of 1-6, not a prediction about future rolls, bonus chains or which move an opponent will choose.
 
-**Cooldown**: `COMMENTARY_COOLDOWN = 2` turns between normal comments. Capture, doubleSix, and win bypass cooldown via `setCommentaryForce()`.
+**Variety and pacing**: Each pool is copied and crypto-shuffled per game into the server's `COMMENTARY` collection. Successful selections rotate through that shuffled order, so a pool's lines do not repeat until its cycle completes. `COMMENTARY_COOLDOWN = 2` completed turn slots between normal comments; captures, exact home arrivals and wins bypass it. Choosing a comment does not affect dice, legal moves, bonus turns, timers or automatic token selection.
 
-**Client display**: Commentary toast is delayed until the dice roll animation (600ms) finishes — polls `diceAnimating` flag every 100ms so comments don't spoil the roll result. Toast auto-hides after 3.5 seconds.
+**Client display**: `commentaryId` increases for each selected event. The client deduplicates by that ID, captures the message text before waiting for a dice animation, and does not restart the toast on unrelated renders. The toast auto-hides after 3.5 seconds. Winning commentary appears on the finished screen; reset cancels pending/displayed messages. Names and messages use `textContent`.
 
-**Transient field**: `game.commentary` is cleared immediately after `broadcastState()` (exactly-once delivery pattern, same as `lastCapture`).
+**Transient field**: `broadcastState()` clears `game.commentary` immediately after emitting it, including auto-play and win broadcasts. Later states/rejoins do not replay stale commentary. The ID remains available for deduplication.
+
+**Validation**: `npm run ludo:test` covers all five move paths in both modes, factual home counts and captures during cooldown, quiet rolls/token selection, no-move reasons, mode-specific safe stars, real/false escapes, multiple victims, threat wrap/home-lane boundaries, duplicate events, dice-delay races, reset cleanup and the finished-screen toast. Keep live games untouched during validation.
 
 ## Design Pitfalls & Patterns
 

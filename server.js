@@ -56,6 +56,31 @@ const CHEAT_NAMES = ['fatema'];
 
 // --- Commentary pools (shuffled per game start for variety) ---
 const COMMENTARY_MASTER = {
+  homeLane: [
+    "Home lane mein entry! {distance} steps left for this piece.",
+    "Off the capture track! This piece is {distance} steps from home.",
+    "Final stretch! {distance} steps left for this piece."
+  ],
+  safeLanding: [
+    "Safe square pe parking! This piece cannot be captured here.",
+    "Shelter mil gaya! This piece lands on a safe square.",
+    "Safe landing! This piece is protected on this square."
+  ],
+  escape: [
+    "Bach gaye! This piece moves out of immediate capture range.",
+    "A clean escape from a one-roll capture threat!",
+    "Chase ka scene badal gaya! This piece is no longer within a one-roll capture."
+  ],
+  stuckBase: [
+    "Remaining pieces are in base - entry needs {entry}, not {roll}.",
+    "Parking lot mein intezaar! Need {entry} to enter; rolled {roll}.",
+    "No piece can enter on {roll}. Entry needs {entry}."
+  ],
+  stuckHome: [
+    "Ghar paas hai, roll fit nahi hua! No piece can finish on {roll}.",
+    "Home lane traffic! {roll} overshoots the remaining pieces.",
+    "So close to home, but {roll} does not fit this turn."
+  ],
   capture: [
     "Nikaal diya! 💥", "Dhoom machale! 💃", "Out kar diya bhai!",
     "Vaat laga di! 😤", "Kya shot maara! 🏏", "Supari complete! 🎯",
@@ -326,7 +351,7 @@ function shuffleCommentary() {
   for (const key of Object.keys(COMMENTARY_MASTER)) {
     const arr = [...COMMENTARY_MASTER[key]];
     for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = crypto.randomInt(0, i + 1);
       [arr[i], arr[j]] = [arr[j], arr[i]];
     }
     COMMENTARY[key] = arr;
@@ -365,6 +390,7 @@ function newGame(creatorSession, creatorName) {
     winner: null,
     lastCapture: null,
     commentary: null,
+    commentaryId: 0,
     commentaryTurn: -99,
     consecutiveSixes: 0,
     noSixWhileAllBase: {},  // per-color counter: consecutive non-6 rolls while all 4 tokens in base
@@ -519,6 +545,7 @@ function canMoveToken(color, tokenIdx, diceValue) {
 
 function moveToken(playerColor, tokenIdx, diceValue) {
   const step = game.tokens[playerColor][tokenIdx];
+  const before = Object.fromEntries(Object.entries(game.tokens).map(([color, tokens]) => [color, [...tokens]]));
   let captured = false;
 
   if (step === 0 && canLeaveBase(diceValue)) {
@@ -539,12 +566,18 @@ function moveToken(playerColor, tokenIdx, diceValue) {
       }
     }
   }
+  if (game.tokens[playerColor][tokenIdx] !== step) {
+    addMoveCommentary(playerColor, tokenIdx, captured, before);
+  }
   return captured;
 }
 
+function isSafePathIndex(index) {
+  return (game.mode === 'quick-clash' ? QUICK_CLASH_SAFE_SQUARES : SAFE_SQUARES).includes(index);
+}
+
 function checkCapture(attackerColor, absPathIdx) {
-  const safeSquares = game.mode === 'quick-clash' ? QUICK_CLASH_SAFE_SQUARES : SAFE_SQUARES;
-  if (safeSquares.includes(absPathIdx)) return false;
+  if (isSafePathIndex(absPathIdx)) return false;
   let captured = false;
   for (const color of COLORS) {
     if (color === attackerColor) continue;
@@ -569,31 +602,74 @@ function checkWin(color) {
   return game.tokens[color] && game.tokens[color].every(s => s === 57);
 }
 
-function setCommentary(type) {
-  if (game.turnNumber - game.commentaryTurn < COMMENTARY_COOLDOWN) return;
+function setCommentary(type, context = {}, force = false) {
+  if (!force && game.turnNumber - game.commentaryTurn < COMMENTARY_COOLDOWN) return;
   const pool = COMMENTARY[type];
   if (!pool || pool.length === 0) return;
-  game.commentary = pool[crypto.randomInt(0, pool.length)];
+  const message = pool.shift();
+  pool.push(message);
+  const line = message.replace(/\{(\w+)\}/g, (_, key) => context[key] ?? '');
+  game.commentary = `${context.player}: ${context.detail ? context.detail + ' ' : ''}${line}`;
+  game.commentaryId++;
   game.commentaryTurn = game.turnNumber;
 }
 
-// Capture and win comments always show (bypass cooldown)
-function setCommentaryForce(type) {
-  const pool = COMMENTARY[type];
-  if (!pool || pool.length === 0) return;
-  game.commentary = pool[crypto.randomInt(0, pool.length)];
-  game.commentaryTurn = game.turnNumber;
+function setCommentaryForce(type, context) {
+  setCommentary(type, context, true);
 }
 
-function addMoveCommentary(color, tokenIdx, captured, oldStep) {
-  // Priority: capture > reachHome > leaveBase (win handled separately)
-  if (captured) {
-    setCommentaryForce('capture');
-  } else if (game.tokens[color][tokenIdx] === 57) {
-    setCommentary('reachHome');
+function isTokenThreatened(color, step, tokens) {
+  const index = getAbsolutePathIndex(color, step);
+  if (index < 0 || isSafePathIndex(index)) return false;
+  return game.players.some(player => player.color !== color && player.connected &&
+    (tokens[player.color] || []).some(enemyStep => {
+      const enemyIndex = getAbsolutePathIndex(player.color, enemyStep);
+      if (enemyIndex < 0) return false;
+      const distance = (index - enemyIndex + 52) % 52;
+      return distance >= 1 && distance <= 6 && enemyStep + distance <= 51;
+    }));
+}
+
+function addMoveCommentary(color, tokenIdx, captured, before) {
+  const oldStep = before[color][tokenIdx];
+  const step = game.tokens[color][tokenIdx];
+  const home = game.tokens[color].filter(value => value === 57).length;
+  const context = { player: game.players.find(player => player.color === color)?.name || color };
+  if (checkWin(color)) {
+    setCommentaryForce('win', { ...context, detail: 'All 4 pieces home!' });
+  } else if (captured) {
+    const victims = Object.entries(before).filter(([victim]) => victim !== color).flatMap(([victim, tokens]) => {
+      const count = tokens.filter((value, index) => value > 0 && game.tokens[victim][index] === 0).length;
+      const name = game.players.find(player => player.color === victim)?.name || victim;
+      return count ? [`${name}'s ${count === 1 ? 'piece' : count + ' pieces'}`] : [];
+    });
+    setCommentaryForce('capture', { ...context, detail: `${victims.join(', ')} sent back to base!` });
+  } else if (step === 57) {
+    setCommentaryForce('reachHome', { ...context, detail: `${home}/4 home${home === 3 ? ' - just one piece left' : ''}!` });
+  } else if (oldStep <= 51 && step >= 52) {
+    setCommentary('homeLane', { ...context, distance: 57 - step });
   } else if (oldStep === 0) {
-    setCommentary('leaveBase');
+    setCommentary('leaveBase', context);
+  } else if (isSafePathIndex(getAbsolutePathIndex(color, step)) &&
+      !isSafePathIndex(getAbsolutePathIndex(color, oldStep))) {
+    setCommentary('safeLanding', context);
+  } else if (isTokenThreatened(color, oldStep, before) && !isTokenThreatened(color, step, game.tokens)) {
+    setCommentary('escape', context);
+  } else if (game.diceValue === 6) {
+    setCommentary('six', context);
   }
+}
+
+function addNoMoveCommentary(color, value) {
+  const tokens = game.tokens[color];
+  const context = {
+    player: game.players.find(player => player.color === color)?.name || color,
+    entry: game.mode === 'quick-clash' ? '1 or 6' : '6',
+    roll: value
+  };
+  const type = tokens.every(step => step === 0 || step === 57) ? 'stuckBase' :
+    tokens.every(step => step === 0 || step >= 52) ? 'stuckHome' : 'stuck';
+  setCommentary(type, context);
 }
 
 function nextTurn(extraTurn) {
@@ -624,7 +700,6 @@ function nextTurn(extraTurn) {
   game.turnNumber++;
   broadcastState();
   game.lastCapture = null; // Clear after broadcasting so banner shows only once
-  game.commentary = null;  // Clear after broadcasting so toast shows only once
   startAutoPlayTimer();
 }
 
@@ -660,6 +735,7 @@ function startAutoPlayTimer() {
       }
 
       if (movable.length === 0) {
+        addNoMoveCommentary(player.color, value);
         broadcastState();
         game.turnTimer = setTimeout(() => {
           if (game && game.phase === 'playing') nextTurn(false);
@@ -667,19 +743,15 @@ function startAutoPlayTimer() {
       } else {
         const pick = movable.length === 1 ? movable[0] : movable[crypto.randomInt(0, movable.length)];
         log(`AUTO-PLAY: moved token ${pick} for ${player.name}(${player.color})`);
-        const oldStep = game.tokens[player.color][pick];
         const captured = moveToken(player.color, pick, value);
         if (checkWin(player.color)) {
-          setCommentaryForce('win');
           game.phase = 'finished';
           game.winner = player.color;
           log(`GAME OVER: ${player.name}(${player.color}) wins!`);
           broadcastState();
           setTimeout(resetGame, 30000);
         } else {
-          addMoveCommentary(player.color, pick, captured, oldStep);
           broadcastState();
-          game.commentary = null;
           game.turnTimer = setTimeout(() => {
             if (game && game.phase === 'playing') {
               const reachedHome = game.tokens[player.color][pick] === 57;
@@ -697,21 +769,19 @@ function startAutoPlayTimer() {
       if (movable.length > 0) {
         const pick = movable[crypto.randomInt(0, movable.length)];
         log(`AUTO-PLAY: moved token ${pick} for ${player.name}(${player.color})`);
-        const oldStep = game.tokens[player.color][pick];
         const captured = moveToken(player.color, pick, game.diceValue);
         if (checkWin(player.color)) {
-          setCommentaryForce('win');
           game.phase = 'finished';
           game.winner = player.color;
           log(`GAME OVER: ${player.name}(${player.color}) wins!`);
           broadcastState();
           setTimeout(resetGame, 30000);
         } else {
-          addMoveCommentary(player.color, pick, captured, oldStep);
           const reachedHome = game.tokens[player.color][pick] === 57;
           nextTurn(game.diceValue === 6 || captured || reachedHome);
         }
       } else {
+        addNoMoveCommentary(player.color, game.diceValue);
         nextTurn(false);
       }
     }
@@ -747,6 +817,7 @@ function getClientState() {
     winner: game.winner,
     lastCapture: game.lastCapture || null,
     commentary: game.commentary || null,
+    commentaryId: game.commentaryId,
     turnTimeLeft: game.turnDeadline ? Math.max(0, game.turnDeadline - Date.now()) : null,
     turnDuration: AUTO_PLAY_DELAY
   };
@@ -754,6 +825,7 @@ function getClientState() {
 
 function broadcastState() {
   ludoNs.emit('state', getClientState());
+  if (game) game.commentary = null;
 }
 
 // --- Socket.IO /ludo namespace ---
@@ -926,18 +998,10 @@ ludoNs.on('connection', (socket) => {
       }
     }
 
-    // Commentary: dice events
     if (value === 6) {
       game.consecutiveSixes++;
-      if (game.consecutiveSixes >= 2) {
-        setCommentaryForce('doubleSix');
-      } else {
-        setCommentary('six');
-      }
     } else {
       game.consecutiveSixes = 0;
-      const diceNames = { 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five' };
-      if (diceNames[value]) setCommentary(diceNames[value]);
     }
 
     const movable = [];
@@ -947,9 +1011,8 @@ ludoNs.on('connection', (socket) => {
     log(`  movable tokens: ${JSON.stringify(movable)}`);
 
     if (movable.length === 0) {
-      setCommentary('stuck');
+      addNoMoveCommentary(player.color, value);
       broadcastState();
-      game.commentary = null;
       game.turnTimer = setTimeout(() => {
         if (game && game.phase === 'playing') {
           nextTurn(false);
@@ -960,17 +1023,14 @@ ludoNs.on('connection', (socket) => {
       broadcastState();
       game.turnTimer = setTimeout(() => {
         if (!game || game.phase !== 'playing') return;
-        const oldStep = game.tokens[player.color][movable[0]];
         const captured = moveToken(player.color, movable[0], value);
         if (checkWin(player.color)) {
-          setCommentaryForce('win');
           game.phase = 'finished';
           game.winner = player.color;
           log(`GAME OVER: ${player.name}(${player.color}) wins!`);
           broadcastState();
           setTimeout(resetGame, 30000);
         } else {
-          addMoveCommentary(player.color, movable[0], captured, oldStep);
           const reachedHome = game.tokens[player.color][movable[0]] === 57;
           const extra = value === 6 || captured || reachedHome;
           log(`  auto-move token ${movable[0]}, extra turn: ${extra}`);
@@ -999,18 +1059,15 @@ ludoNs.on('connection', (socket) => {
     }
 
     log(`MOVE: ${player.name}(${player.color}) token ${tokenIdx} with dice ${game.diceValue}`);
-    const oldStep = game.tokens[player.color][tokenIdx];
     const captured = moveToken(player.color, tokenIdx, game.diceValue);
 
     if (checkWin(player.color)) {
-      setCommentaryForce('win');
       game.phase = 'finished';
       game.winner = player.color;
       log(`GAME OVER: ${player.name}(${player.color}) wins!`);
       broadcastState();
       setTimeout(resetGame, 30000);
     } else {
-      addMoveCommentary(player.color, tokenIdx, captured, oldStep);
       const reachedHome = game.tokens[player.color][tokenIdx] === 57;
       const extra = game.diceValue === 6 || captured || reachedHome;
       log(`  extra turn: ${extra}`);
@@ -1103,6 +1160,7 @@ ludoNs.on('connection', (socket) => {
     }
 
     if (movable.length === 0) {
+      addNoMoveCommentary(player.color, value);
       broadcastState();
       game.turnTimer = setTimeout(() => {
         if (game && game.phase === 'playing') nextTurn(false);

@@ -289,6 +289,7 @@ button:active { transform: scale(0.95); }
     <div id="finishedPlayerBadges" class="player-badges" role="list" aria-label="Final pieces home"></div>
     <canvas id="boardFinished"></canvas>
     <div id="winnerMsg" style="margin:16px 0;font-size:1.3rem;font-weight:700;font-family:'Playfair Display',Georgia,serif;color:#c44569;"></div>
+    <div id="finishedCommentaryToast" class="commentary-toast" style="display:none;"></div>
     <button class="btn-secondary" onclick="resetAll()">New Game</button>
   </div>
 </div>
@@ -308,6 +309,9 @@ let captureBannerTimer = null;
 const CAPTURE_EFFECT_DURATION = 1500;
 const CAPTURE_POOF_DURATION = 1000;
 const motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+let lastCommentaryId = null;
+let commentaryTimer = null;
+let commentaryDelay = null;
 let soundEnabled = localStorage.getItem('ludo_sound') !== 'off';
 let prevState = null; // track previous state for detecting events
 let diceAnimating = false;
@@ -1051,6 +1055,7 @@ function showScreen(name) {
 function render() {
   const errorEl = document.getElementById('errorMsg');
   errorEl.textContent = '';
+  if (state.phase !== 'playing' && state.phase !== 'finished') clearCommentary();
 
   if (state.phase === 'idle') {
     showScreen('idle');
@@ -1220,34 +1225,7 @@ function renderPlaying() {
     diceDisplay.style.transform = '';
   }
 
-  // Commentary toast — delay if dice is animating so it doesn't spoil the roll
-  const commentaryToast = document.getElementById('commentaryToast');
-  if (state.commentary) {
-    const showCommentary = () => {
-      commentaryToast.textContent = state.commentary;
-      commentaryToast.style.display = 'block';
-      if (window._commentaryTimer) clearTimeout(window._commentaryTimer);
-      window._commentaryTimer = setTimeout(() => {
-        commentaryToast.style.display = 'none';
-        commentaryToast.textContent = '';
-      }, 3500);
-    };
-    if (diceAnimating) {
-      // Wait for dice animation to finish, then show
-      if (window._commentaryDelay) clearTimeout(window._commentaryDelay);
-      window._commentaryDelay = setTimeout(function waitForDice() {
-        if (diceAnimating) {
-          window._commentaryDelay = setTimeout(waitForDice, 100);
-        } else {
-          showCommentary();
-        }
-      }, 100);
-    } else {
-      showCommentary();
-    }
-  } else if (!window._commentaryTimer) {
-    commentaryToast.style.display = 'none';
-  }
+  renderCommentary();
 
   // Turn timer bar
   const timerInner = document.getElementById('turnTimerInner');
@@ -1277,6 +1255,7 @@ function renderPlaying() {
 function renderFinished() {
   document.getElementById('finishedMode').textContent = state.mode === 'quick-clash' ? 'Quick Clash' : 'Classic Ludo';
   renderPlayerBadges('finishedPlayerBadges');
+  renderCommentary();
   if (!finishedCanvas) {
     finishedCanvas = document.getElementById('boardFinished');
     finishedCtx = setupCanvas(finishedCanvas);
@@ -1439,6 +1418,46 @@ function resetLobby() {
 
 function escHtml(s) {
   return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function clearCommentary() {
+  if (commentaryTimer !== null) clearTimeout(commentaryTimer);
+  if (commentaryDelay !== null) clearTimeout(commentaryDelay);
+  commentaryTimer = null;
+  commentaryDelay = null;
+  lastCommentaryId = null;
+  for (const id of ['commentaryToast', 'finishedCommentaryToast']) {
+    const toast = document.getElementById(id);
+    toast.style.display = 'none';
+    toast.textContent = '';
+  }
+}
+
+function renderCommentary() {
+  if (!state.commentary) return;
+  const id = state.commentaryId ?? state.commentary;
+  if (id === lastCommentaryId) return;
+  const message = state.commentary;
+  const phase = state.phase;
+  clearCommentary();
+  lastCommentaryId = id;
+  const toast = document.getElementById(phase === 'finished' ? 'finishedCommentaryToast' : 'commentaryToast');
+  function show() {
+    commentaryDelay = null;
+    if (state.phase !== phase) return;
+    if (diceAnimating && phase === 'playing') {
+      commentaryDelay = setTimeout(show, 100);
+      return;
+    }
+    toast.textContent = message;
+    toast.style.display = 'block';
+    commentaryTimer = setTimeout(() => {
+      toast.style.display = 'none';
+      toast.textContent = '';
+      commentaryTimer = null;
+    }, 3500);
+  }
+  show();
 }
 
 function isNewCapture(previous, next) {
