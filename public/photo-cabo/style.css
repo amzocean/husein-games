@@ -94,6 +94,11 @@ input::placeholder { color: #a4949b; font-size: .84rem; }
 .last-cleared .card.empty { border: 2px dashed #bd8ca0; color: var(--rose); background: #f8e9ef80; }
 .last-cleared .slot-note { background: #f7e4eb; color: var(--rose); }
 .last-revealed .slot-note { background: #f7e4eb; color: var(--rose); }
+.inspected .card { transform: translateY(-5px) rotate(-2deg); box-shadow: 0 0 0 3px #9775b0, 0 6px 14px #65487e28; }
+.slot-note.inspection-note { background: #eee2f6; color: #65487e; }
+.inspection-eye { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 24px; height: 24px; border: 1px solid #9775b0; border-radius: 50%; background: #f8f0ff; pointer-events: none; }
+.inspection-eye::before { content: ""; position: absolute; top: 7px; left: 4px; width: 14px; height: 8px; border: 1.5px solid #65487e; border-radius: 70%; }
+.inspection-eye::after { content: ""; position: absolute; top: 9px; left: 9px; width: 4px; height: 4px; border-radius: 50%; background: #65487e; }
 .card { position: relative; width: 100%; aspect-ratio: 5 / 7; display: block; padding: 0; border: 3px solid #fff; border-radius: 11px; overflow: hidden; box-shadow: 0 3px 8px #55334518; background: #e6dce7; color: white; isolation: isolate; transition: transform .18s, box-shadow .18s; }
 .card:disabled { opacity: 1; }
 .card.pickable { box-shadow: 0 0 0 2px #b58baf, 0 4px 8px #55334512; cursor: pointer; }

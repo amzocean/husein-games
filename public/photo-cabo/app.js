@@ -266,6 +266,19 @@ function renderHand(owner, container, label) {
     image.dataset.slot = slot.id;
     image.dataset.owner = String(owner);
     wrapper.append(image, element('div', `Slot ${position}${slot.public ? ' \u00b7 face up' : ''}`, 'position'));
+    const opening = (game.phase === 'peek' || lastHandMove?.kind === 'inspect' && lastHandMove.power === 'opening') &&
+      game.openingPeeks?.[owner]?.some(point => point.id === slot.id);
+    const inspection = lastHandMove?.kind === 'inspect' && lastHandMove.power !== 'opening' &&
+      lastHandMove.target.seat === owner && lastHandMove.target.id === slot.id ? lastHandMove : null;
+    if (opening || inspection) {
+      wrapper.classList.add('inspected');
+      const eye = element('span', undefined, 'inspection-eye');
+      eye.setAttribute('aria-hidden', 'true');
+      image.append(eye);
+      const inspector = inspection ? room.players[inspection.seat].name : name;
+      wrapper.append(element('span', opening ? 'Opening peek' :
+        `${inspector} ${inspection.power === 'spy' ? 'spied' : 'peeked'}`, 'slot-note inspection-note'));
+    }
     if (slot.id === destination) {
       wrapper.classList.add('destination');
       wrapper.append(element('span', selected.size > 1 ? 'New here if matched' : 'New card here', 'slot-note'));
@@ -273,12 +286,12 @@ function renderHand(owner, container, label) {
       wrapper.append(element('span', 'To discard if matched', 'slot-note'));
     } else {
       const arrival = lastHandMove?.arrivals?.find(point => point.seat === owner && point.id === slot.id);
-      const swapped = lastHandMove?.cards?.some(change => change.to.seat === owner && change.to.id === slot.id);
+      const swapped = lastHandMove?.cards?.find(change => change.to.seat === owner && change.to.id === slot.id);
       const missed = lastHandMove?.outcome === 'miss' &&
         lastHandMove.outgoing.some(point => point.seat === owner && point.id === slot.id);
       if (arrival || swapped) {
         wrapper.classList.add('last-arrival');
-        wrapper.append(element('span', swapped ? 'Swapped here' : arrival.penalty ? 'Penalty card' :
+        wrapper.append(element('span', swapped ? `Swapped with ${room.players[swapped.from.seat].name}'s slot ${swapped.from.position}` : arrival.penalty ? 'Penalty card' :
           arrival.source === 'deck' ? 'From mystery pile' : 'From discard', 'slot-note'));
       } else if (missed) {
         wrapper.classList.add('last-revealed');
@@ -330,6 +343,11 @@ function moveDescription(move) {
   if (move.kind === 'cabo') return `${name} called CABO. One final turn!`;
   if (move.kind === 'draw') return `${name} drew from ${pileName(move.source)}.`;
   if (move.kind === 'discard') return `${name}: Mystery draw \u2192 Discard${move.power ? ` \u00b7 ${move.power.toUpperCase()}` : ''}.`;
+  if (move.kind === 'inspect') {
+    const owner = state.room.players[move.target.seat].name;
+    return move.power === 'opening' ? `${name}: opening peek at slot ${move.target.position}. Number stays private.` :
+      `${name} ${move.power === 'spy' ? 'spied on' : 'peeked at'} ${owner}'s slot ${move.target.position}. Only ${name} sees the number.`;
+  }
   if (move.kind === 'swap') {
     const [change] = move.cards;
     return `${name} swapped ${state.room.players[change.from.seat].name}'s slot ${change.from.position} and ${state.room.players[change.to.seat].name}'s slot ${change.to.position}.`;
@@ -380,7 +398,7 @@ function prepareTableFeedback(next) {
   if (history.length) {
     seenMove = history.at(-1).id;
     lastTableMove = history.at(-1);
-    lastHandMove = history.findLast(move => move.kind === 'exchange' || move.kind === 'swap') || lastHandMove;
+    lastHandMove = history.findLast(move => ['exchange', 'swap', 'inspect'].includes(move.kind)) || lastHandMove;
   }
   return moves;
 }
@@ -453,7 +471,13 @@ function animateTableMove(move, before, after) {
       index === 0 ? before.piles.drawn || before.piles[point.source] : before.piles.deck,
       spot(after, point), 700 + index * 120, point.penalty ? 'Penalty' : pileName(point.source)));
   } else if (move.kind === 'swap') {
-    for (const change of move.cards) flyCard(change.face, spot(before, change.from), spot(after, change.to), 0, 'Swap');
+    for (const change of move.cards) flyCard(change.face, spot(before, change.from), spot(after, change.to), 0,
+      `To ${state.room.players[change.to.seat].name} \u00b7 slot ${change.to.position}`);
+  } else if (move.kind === 'inspect') {
+    const target = spot(after, move.target);
+    if (target) flyCard(null, spot(before, move.target) || target,
+      { left: target.left, top: target.top - 18, width: target.width, height: target.height }, 0,
+      move.power === 'spy' ? 'Spy' : 'Private peek');
   }
 }
 
@@ -528,7 +552,7 @@ function renderMove() {
   } else if (game.phase === 'peek') {
     title = game.ready[me] ? 'Ready. Waiting for your partner.' : `Peek at two of your cards: ${game.initialPeeks.length}/2`;
     copy = game.ready[me] ? `Waiting for ${partner} to remember their two cards.` :
-      'Remember the photos and numbers. Then tap Tuck them away.';
+      'Remember the photos and numbers. Both players see which slots you peek at. Then tuck them away.';
     if (!game.ready[me]) add('Tuck them away \u2665', { type: 'ready' }, 'primary', game.initialPeeks.length !== 2, 'ready');
   } else if (game.phase === 'round-end' || game.phase === 'finished') {
     title = 'Round over. Both hands are revealed.';
@@ -536,6 +560,13 @@ function renderMove() {
   } else if (!mine) {
     title = `${partner}'s ${game.caller === me ? 'final ' : ''}turn.`;
     copy = 'Watch which pile and slots change.';
+    if (game.phase === 'power' && game.hasReveal && lastHandMove?.kind === 'inspect') {
+      title = `${partner} ${game.power === 'spy' ? 'spied on your' : 'peeked at their'} slot ${lastHandMove.target.position}.`;
+      copy = `Only ${partner} sees the number. Waiting for them to finish.`;
+    } else if (game.phase === 'power' && game.power === 'swap') {
+      title = `${partner} is choosing two cards to swap.`;
+      copy = 'One card from each hand. Watch the numbered spots.';
+    }
   } else if (game.phase === 'turn') {
     title = game.caller !== null ? 'Your FINAL turn. Draw a card.' : 'Your turn. Draw a card.';
     copy = 'Choose Mystery pile or Discard.';
@@ -576,7 +607,7 @@ function renderMove() {
   } else {
     title = game.hasReveal ? 'Remember this card. Then end your turn.' :
       game.power === 'peek' ? 'Peek: tap one of your cards.' : `Spy: tap one of ${partner}'s cards.`;
-    copy = game.hasReveal ? 'Only you can see its number.' : 'Only you will see the card.';
+    copy = 'Only you see the number. Both players see which slot you inspect.';
     add(game.hasReveal ? 'Remembered \u00b7 end turn' : 'Skip power', { type: 'done' },
       game.hasReveal ? 'primary' : 'secondary', false, 'done');
   }

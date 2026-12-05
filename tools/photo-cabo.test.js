@@ -64,6 +64,33 @@ test('deck draws are private, discard draws stay public, and discard cards canno
   assert.equal(game.view(0).hands[1][0].face.value, 11);
 });
 
+test('opening peeks publicly identify both seats and spots without exposing inspected values', () => {
+  const game = fresh();
+  for (const seat of [0, 1]) {
+    for (const index of seat === 0 ? [1, 3] : [0, 2]) {
+      game.act(seat, { type: 'initial-peek', slot: game.hands[seat][index].id });
+    }
+    game.act(seat, { type: 'ready' });
+  }
+  const first = game.view(0), other = game.view(1);
+  assert.deepEqual(first.openingPeeks, other.openingPeeks);
+  assert.deepEqual(first.openingPeeks.map(points => points.map(point => point.position)), [[2, 4], [1, 3]]);
+  assert.ok(first.tableMoves.every(move => move.kind === 'inspect' && move.power === 'opening'));
+  assert.doesNotMatch(JSON.stringify(first.tableMoves), /"value"|"face"/);
+  assert.ok(other.hands.flat().every(slot => slot.face === null));
+  first.openingPeeks[0][0].position = 99;
+  assert.equal(game.view(1).openingPeeks[0][0].position, 2);
+  game.turn = 0;
+  const selected = game.hands[0].filter(slot => [2, 4].includes(slot.position));
+  selected.forEach(slot => { slot.card.value = 3; });
+  draw(game, 1);
+  game.act(0, { type: 'exchange', slots: selected.map(slot => slot.id) });
+  assert.deepEqual(game.view(1).openingPeeks[0].map(point => point.position), [2, 4],
+    'opening locations remain historical metadata even after a selected slot disappears');
+  game.startRound();
+  assert.deepEqual(game.view(0).openingPeeks, [[], []]);
+});
+
 test('matching multi-card exchanges shrink a hand and failed ones expose cards with the correct penalties', () => {
   for (const values of [[5, 5], [5, 6], [5, 5, 6], [5, 6, 7, 8]]) {
     const game = ready(fresh());
@@ -152,6 +179,7 @@ test('blind-swap movement reveals only locations and already-public card faces',
 
 test('public move IDs survive repeat views, stay bounded, and reset with the round and physical slots', () => {
   const game = ready(fresh());
+  const openingMoves = game.moveNumber;
   for (let turn = 0; turn < 10; turn++) {
     const actor = game.turn;
     draw(game, 3);
@@ -159,13 +187,13 @@ test('public move IDs survive repeat views, stay bounded, and reset with the rou
   }
   const moves = game.view(0).tableMoves;
   assert.ok(moves.length <= 16);
-  assert.equal(moves.at(-1).id, 20);
+  assert.equal(moves.at(-1).id, openingMoves + 20);
   assert.ok(moves.every((move, index) => !index || move.id > moves[index - 1].id));
   assert.deepEqual(moves, game.view(1).tableMoves);
   game.act(game.turn, { type: 'cabo' });
   assert.equal(game.view(1).tableMoves.at(-1).kind, 'cabo');
   assert.throws(() => game.act(game.turn, { type: 'cabo' }));
-  assert.equal(game.view(1).tableMoves.at(-1).id, 21);
+  assert.equal(game.view(1).tableMoves.at(-1).id, openingMoves + 21);
   const round = game.roundId;
   game.startRound();
   assert.notEqual(game.roundId, round);
@@ -182,6 +210,12 @@ test('Peek and Spy reveal only one permitted card, then hide it when the turn en
     assert.equal(game.view(0).hands[target][0].face.value, game.hands[target][0].card.value);
     assert.equal(game.view(1).hands[target][0].face, null);
     assert.equal(game.view(1).reveal, null);
+    const inspection = game.view(1).tableMoves.at(-1);
+    assert.deepEqual(inspection, {
+      id: game.moveNumber, kind: 'inspect', seat: 0, power: target === 0 ? 'peek' : 'spy',
+      target: { seat: target, id: game.hands[target][0].id, position: 1 },
+    });
+    assert.deepEqual(inspection, game.view(0).tableMoves.at(-1));
     assert.throws(() => game.act(0, { type: 'reveal', slot: game.hands[target][1].id }));
     game.act(0, { type: 'done' });
     assert.equal(game.view(0).hands[target][0].face, null);
@@ -690,6 +724,96 @@ test('replacement previews and both hand views keep stable spots and show the ac
       assert.equal(client.nodes.get('table-feedback').hidden, true);
     });
   }
+});
+
+test('both players see both opening peeks as lifted eye-marked cards without seeing the other faces', () => {
+  const game = fresh(), clients = [resultClient(false, true), resultClient(false, true)];
+  clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+  for (const owner of [0, 1]) {
+    for (const index of [0, 2]) {
+      game.act(owner, { type: 'initial-peek', slot: game.hands[owner][index].id });
+      clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+    }
+    game.act(owner, { type: 'ready' });
+    clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+  }
+  for (const [seat, client] of clients.entries()) {
+    for (const id of ['own-hand', 'opponent-hand']) {
+      const cards = client.nodes.get(id).children;
+      assert.deepEqual(cards.map(slot => slot.classList.contains('inspected')), [true, false, true, false]);
+      for (const index of [0, 2]) {
+        assert.match(cards[index].textContent, /Opening peek/);
+        assert.ok(cards[index].children[0].children.some(node => node.className === 'inspection-eye'));
+        assert.equal(cards[index].children[0].classList.contains('back'), true);
+      }
+    }
+    assert.match(client.nodes.get('table-feedback').textContent, /Fatema: opening peek at slot 3/);
+    const resumed = resultClient(false, true);
+    resumed.receive(tableView(game, seat));
+    assert.equal(resumed.pendingTimers(), 0);
+    assert.equal(resumed.nodes.get('opponent-hand').children[0].classList.contains('inspected'), true);
+    client.reset();
+    assert.equal(client.pendingTimers(), 0);
+  }
+});
+
+test('Peek and Spy highlight the exact private inspection for both players and clear it on the next card interaction', () => {
+  for (const [value, target] of [[7, 0], [9, 1]]) {
+    const game = ready(fresh()), clients = [resultClient(false, true), resultClient(false, true)];
+    hand(game, target, [2, 13, 4, 6]);
+    const id = game.hands[target][1].id;
+    clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+    draw(game, value);
+    game.act(0, { type: 'power' });
+    clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+    game.act(0, { type: 'reveal', slot: id });
+    clients.forEach((client, seat) => {
+      client.receive(tableView(game, seat));
+      const container = client.nodes.get(target === seat ? 'own-hand' : 'opponent-hand');
+      const inspected = container.children[1];
+      assert.equal(inspected.classList.contains('inspected'), true);
+      assert.match(inspected.textContent, target === 0 ? /Husein peeked/ : /Husein spied/);
+      assert.ok(inspected.children[0].children.some(node => node.className === 'inspection-eye'));
+      assert.equal(inspected.children[0].classList.contains('back'), seat !== 0);
+      if (seat !== 0) assert.doesNotMatch(inspected.children[0].textContent, /13/);
+      assert.match(client.nodes.get('table-feedback').textContent, /slot 2.*Only Husein sees the number/);
+      if (seat === 1) assert.match(client.nodes.get('prompt').textContent, /Husein.*slot 2/);
+    });
+    game.act(0, { type: 'done' });
+    clients.forEach((client, seat) => {
+      client.receive(tableView(game, seat));
+      const inspected = client.nodes.get(target === seat ? 'own-hand' : 'opponent-hand').children[1];
+      assert.equal(inspected.classList.contains('inspected'), true);
+      assert.equal(inspected.children[0].classList.contains('back'), true);
+    });
+    draw(game, 3);
+    game.act(1, { type: 'exchange', slots: [game.hands[1][1].id] });
+    clients.forEach((client, seat) => {
+      client.receive(tableView(game, seat));
+      assert.ok(client.nodes.get('own-hand').children.every(slot => !slot.classList.contains('inspected')));
+      assert.ok(client.nodes.get('opponent-hand').children.every(slot => !slot.classList.contains('inspected')));
+      client.reset();
+    });
+  }
+});
+
+test('blind swaps label each highlighted destination with the other player and exact source spot', () => {
+  const game = ready(fresh()), clients = [resultClient(false, true), resultClient(false, true)];
+  clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+  draw(game, 12);
+  game.act(0, { type: 'power' });
+  game.act(0, { type: 'swap', own: game.hands[0][1].id, other: game.hands[1][3].id });
+  clients.forEach((client, seat) => {
+    client.receive(tableView(game, seat));
+    const own = client.nodes.get(seat === 0 ? 'own-hand' : 'opponent-hand').children[1];
+    const other = client.nodes.get(seat === 1 ? 'own-hand' : 'opponent-hand').children[3];
+    assert.match(own.textContent, /Swapped with Fatema's slot 4/);
+    assert.match(other.textContent, /Swapped with Husein's slot 2/);
+    assert.equal(own.classList.contains('last-arrival'), true);
+    assert.equal(other.classList.contains('last-arrival'), true);
+    assert.ok([own, other].every(slot => slot.children[0].classList.contains('back')));
+    client.reset();
+  });
 });
 
 test('both hands grow to six columns before wrapping and preserve sparse numbered spots', () => {
