@@ -45,9 +45,9 @@ A pattern-matching tile puzzle (5×5 = 25 tiles, 24 active + 1 decorative center
   - `renderAccent()` — corner accent decorations (4 cases per theme, matchable)
   - `createTileSVG()` — assembles tile with white base + tint + board bg + matchable layers
   - `createCenterHeartSVG()` — renders the h❤f monogram center tile, with optional theme-title or legacy Husein/Fatema labels
-- `photos.js` — Daily photo selection from `photos/manifest.json` (one photo per calendar day, sequential, no skips)
+- `photos.js` — Daily photo reveal from `/api/tiles/photo`; the server advances through the shuffled `photos/manifest.json` by UTC calendar date
 - `theme-guide.js` — Illustrated scroll-down guide: theme-specific descriptions, exact renderer previews, photo-reference popups with background caching, and a generic fallback for scheduled/older themes
-- `photos/` — Personal photos revealed as tiles are cleared (75 manifest-listed photos; filenames are not a contiguous sequence)
+- `photos/` — Personal photos revealed as tiles are cleared (91 manifest-listed photos; filenames are not a contiguous sequence)
 - `update-photos.ps1` — PowerShell script to regenerate `photos/manifest.json` from image files in `photos/`
 - `../../validate-themes.js` — Pre-commit theme validator (10 checks, all must pass)
 - `../../tools/tiles-renderer.test.js` — Dependency-free regression tests: soft/legacy sizing, runtime rendering coverage, distinct variants, no sticker styling, complete current-theme explanations, photo links/popups, cancellable photo preloading and cleanup, legacy named centers, current/archived theme-title centers, balanced natural-language title wrapping, and complete-board matching/reset
@@ -1183,72 +1183,38 @@ Some board bg patterns have hardcoded opacity values (overriding the global 0.35
 ## Photo Reveal System
 
 ### Daily Photo Rotation
-Each calendar day shows **one** photo as the jigsaw reveal. Photos advance sequentially — never randomly — so there's something new to look forward to each day.
+Each UTC calendar day shows **one** photo as the jigsaw reveal. The server advances through the saved, shuffled manifest in order; it does not randomly choose a photo on each request.
 
 **Key behavior:**
-- First play ever → `photo-01.jpg`
-- Next calendar day someone plays → advances to `photo-02.jpg`
-- If nobody plays for 2 days, the next photo is still `photo-02.jpg` (no skipping)
+- The rotation restarted on **December 7, 2026**, at manifest index 0.
+- Each following UTC date advances one entry, whether or not someone plays.
 - Same day, multiple plays → same photo all day
-- After the last photo, cycles back to `photo-01.jpg`
+- After all **91 photos**, the rotation cycles back to the first manifest entry.
+- Restarts and deployments do not advance or reset the rotation.
 
-**How it works:** `photos.js` stores two keys in `localStorage`:
-| Key | Value | Purpose |
-|-----|-------|---------|
-| `tiles_photo_date` | `"YYYY-MM-DD"` | Last calendar day someone played |
-| `tiles_photo_index` | `"0"`, `"1"`, ... | Current position in the manifest array |
+**How it works:** `photos.js` sends the current UTC date to `/api/tiles/photo`. `server.js` loads the manifest at startup and calculates `index = ((day - ANCHOR_DAY) % length + length) % length`. `ANCHOR_DAY` is December 7, 2026. A server restart is required after changing the manifest or anchor.
 
-On each game start, `getDailyPhotoURL()` checks if today's date differs from the stored date. If yes, it increments the index (wrapping via modulo). If same day, it returns the same photo.
+`tiles-photo-state.json` is an ignored, obsolete artifact and is not read. The legacy client fallback uses localStorage only after a network failure; it is not the authoritative rotation and does not follow the shuffled manifest.
 
 ### Managing Photos
 
-**Adding new photos (do this before the cycle completes!):**
-1. Drop image files (`.jpg`, `.png`, `.webp`, `.gif`) into `public/tiles/photos/`
-2. Rename them to continue the sequence: `photo-63.jpg`, `photo-64.jpg`, etc.
-3. Run from the `public/tiles/` directory:
+**Adding new photos:**
+1. Compare incoming photos against the entire collection, using exact hashes and visual comparisons for resized/recompressed copies. Keep distinct shots; preserve source originals.
+2. Copy unique image files into `public/tiles/photos/`, continuing after the highest existing photo number and retaining the actual file extension. Preserve existing filenames because authored theme guides link to specific photos.
+3. If rebuilding the manifest from the folder, run from `public/tiles/`:
    ```powershell
    .\update-photos.ps1
    ```
-4. Commit and push
+4. Preserve or explicitly reshuffle the resulting manifest order. To restart assignments, also change the server's `ANCHOR_DAY` to the intended restart date.
+5. Run the Tiles and Photo Cabo regression tests, verify every manifest file and guide reference, and restart the server. Commit/push only when requested.
 
-**`update-photos.ps1`** scans the `photos/` folder for image files, sorts by name, and writes `manifest.json` as a JSON array of filenames. The sequential naming (`photo-01.jpg`, `photo-02.jpg`, ...) ensures the order in the manifest matches the intended reveal order.
+**`update-photos.ps1`** scans the `photos/` folder and writes `manifest.json` as a JSON array of filenames. It does not preserve the previous shuffled order or update the server anchor, so do not run it after a deliberate shuffle unless you intend to replace that order.
 
-**Current inventory:** 75 manifest-listed photos → approximately 2.5 months of daily reveals.
+**Current inventory:** 91 manifest-listed photos, approximately three months of daily reveals. On December 7, 2026, 19 supplied files were checked: 16 unique photos were added as `photo-98` through `photo-113` (including `photo-103.png`), and three exact copies of `photo-26.jpg`, `photo-52.jpg`, and `photo-58.jpg` were not imported. The whole collection was visually reviewed and perceptually compared; similar but distinct shots were retained. All previous photo IDs and guide references remain unchanged.
 
 ### Usage Tracking & Stats
 
-Every photo shown is logged in `localStorage` under `tiles_photo_log` with the filename and every date it was displayed:
-```json
-{
-  "photo-01.jpg": ["2026-04-24"],
-  "photo-02.jpg": ["2026-04-25", "2026-06-26"],
-  "photo-35.jpg": []
-}
-```
-
-**To check which photos have been used/unused and how many times:**
-1. Open the tiles game in your browser
-2. Open the browser console (F12 → Console tab)
-3. Run:
-   ```js
-   await photoStats()
-   ```
-4. You'll see a table like:
-   | photo | times | dates |
-   |-------|-------|-------|
-   | photo-01.jpg | 2 | 2026-04-24, 2026-06-25 |
-   | photo-02.jpg | 1 | 2026-04-25 |
-   
-   Plus a list of unused photos.
-
-**When to add more photos:** When `unused` count is getting low (say < 10), drop new images into `photos/`, rename them to continue the sequence (`photo-63.jpg`, `photo-64.jpg`, ...), run `.\update-photos.ps1`, and push.
-
-**localStorage keys reference:**
-| Key | Purpose |
-|-----|---------|
-| `tiles_photo_date` | Last calendar day someone played (`"YYYY-MM-DD"`) |
-| `tiles_photo_index` | Current position in the manifest array |
-| `tiles_photo_log` | Full usage history — `{ filename: [dates] }` |
+The deterministic server does **not** track visits or which photos were actually viewed. `await photoStats()` reports the manifest count; its used/unused fields are placeholders, not real usage history. Old `tiles_photo_date` and `tiles_photo_index` localStorage keys belong only to the legacy network-failure fallback. There is no active `tiles_photo_log` writer.
 
 ---
 

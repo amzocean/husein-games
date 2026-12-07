@@ -2003,10 +2003,10 @@ cardsNs.on('connection', (socket) => {
 // ============================================================
 // TILES PHOTO API — Deterministic daily photo rotation
 // No external dependencies. Survives all restarts. Zero state.
-// Anchored: May 4 2026 = photo-08.jpg, then sequential daily.
+// Anchored: December 7 2026 = first shuffled manifest entry, then daily.
 // ============================================================
 const MANIFEST_PATH = path.join(__dirname, 'public', 'tiles', 'photos', 'manifest.json');
-const ANCHOR_DAY = 20576; // Math.floor(Date.UTC(2026, 4, 4) / 86400000) - 1
+const ANCHOR_DAY = Math.floor(Date.UTC(2026, 11, 7) / 86400000);
 
 let photoManifest = [];
 try {
