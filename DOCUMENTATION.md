@@ -6,7 +6,7 @@ This is a personal game portal built for Husein and Fatema — a romantic-themed
 
 **Games and tools:**
 - **💌 Valentines** — A love-letter puzzle adventure (single-player, fully static, 6 levels) → [Valentines docs](public/valentines/DOCUMENTATION.md)
-- **🧩 Photo Tiles** — A pattern-matching tile puzzle with five photo-inspired Little Moments themes, plus a separate birthday schedule (single-player, SVG-rendered) → [Photo Tiles docs](public/tiles/DOCUMENTATION.md)
+- **🧩 Photo Tiles** — A pattern-matching tile puzzle with ten photo-inspired Little Moments themes, plus a separate birthday schedule (single-player, SVG-rendered) → [Photo Tiles docs](public/tiles/DOCUMENTATION.md)
 - **Photo Cabo** — A two-phone memory/card game using the existing photos as 0–13 card designs, with Peek/Spy/Swap, standard Cabo scoring, one shared code-free table, and a 15-minute idle reset → [Photo Cabo docs](public/photo-cabo/DOCUMENTATION.md)
 - **🎲 Ludo** — Classic board game for 2-4 players, plus an opt-in Quick Clash house mode for the same player counts: one piece each starts out, enter on 1 or 6, and only coloured starts/home lanes are safe. Real-time multiplayer via Socket.IO with Canvas rendering → [Ludo docs](public/ludo/DOCUMENTATION.md)
 - **🃏 H♥F Deal** — A 2-player card game (simplified Monopoly Deal), collect 3 sets to win, real-time multiplayer via Socket.IO → [H♥F Deal docs](public/cards/DOCUMENTATION.md)

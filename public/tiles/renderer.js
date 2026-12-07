@@ -3714,6 +3714,58 @@ function renderBg(attr) {
     case 'littledetour-shop-shutters':
       return renderShowTexture('M20 12V88 M80 12V88 M26 23H74 M26 29H74 M26 41H74 M26 47H74 M26 59H74 M26 65H74 M26 77H74 M26 83H74', c, o);
 
+    // More Little Moments: shared tables, city views, clothes, evening light and albums.
+    case 'sharedtable-mat-strands':
+      return renderShowTexture('M15 25L85 33 M15 31L85 39 M15 57L85 65 M15 63L85 71 M28 17L22 82 M54 20L48 85 M80 23L74 88', c, o);
+    case 'sharedtable-grain-joins':
+      return renderShowTexture('M12 28Q35 22 57 29T88 28 M12 35Q36 29 57 36T88 35 M12 64Q43 72 88 64 M12 71Q43 79 88 71 M39 30V65 M70 36V69', c, o);
+    case 'sharedtable-runner-darts':
+      return renderShowTexture('M32 12L27 88 M68 12L73 88 M38 24L45 31L38 38 M62 43L55 50L62 57 M38 62L45 69L38 76', c, o);
+    case 'sharedtable-woven-checks':
+      return renderShowTexture('M19 18H39V28H19 M55 18H75V28H55 M31 44H51V54H31 M67 44H87V54H67 M15 70H35V80H15 M51 70H71V80H51 M25 15V31 M61 15V31 M37 41V57 M57 67V83', c, o);
+    case 'sharedtable-serving-ribs':
+      return renderShowTexture('M16 24Q45 48 84 24 M16 31Q45 55 84 31 M16 60Q55 84 84 60 M16 67Q55 91 84 67 M31 39L28 46 M65 41L68 48', c, o);
+    case 'betterview-facade-folds':
+      return renderShowTexture('M18 88V24L36 12V76 M36 12L54 25V88 M54 25L72 13V77 M72 13L86 24V88 M18 46L36 34L54 47L72 35L86 46', c, o);
+    case 'betterview-horizon-levels':
+      return renderShowTexture('M12 72H32V58H45V65H61V43H73V60H88 M12 81H88 M20 32H41 M50 24H82 M29 41H54', c, o);
+    case 'betterview-pane-parallax':
+      return renderShowTexture('M18 12L31 88 M43 12L49 88 M68 12L67 88 M88 12L82 88 M14 29L86 36 M19 62L83 67 M33 20L38 28 M58 50L63 58', c, o);
+    case 'betterview-lift-tracks':
+      return renderShowTexture('M26 12V88 M32 12V88 M68 12V88 M74 12V88 M32 29H42 M58 53H68 M32 77H42 M44 16H56 M44 84H56', c, o);
+    case 'betterview-street-offsets':
+      return renderShowTexture('M12 24H43V38H88 M12 58H29V76H88 M43 12V24 M64 38V58H88 M29 38V58 M53 76V88 M15 44H20 M76 19V27', c, o);
+    case 'wearit-scallop-seams':
+      return renderShowTexture('M15 25Q23 36 31 25T47 25T63 25T79 25 M15 57Q23 68 31 57T47 57T63 57T79 57 M23 36V42 M55 36V42 M39 68V74 M71 68V74', c, o);
+    case 'wearit-diagonal-stitches':
+      return renderShowTexture('M19 23L25 29 M28 32L34 38 M37 41L43 47 M46 50L52 56 M55 59L61 65 M64 68L70 74 M73 77L79 83 M46 17L52 23 M55 26L61 32 M64 35L70 41 M73 44L79 50', c, o);
+    case 'wearit-running-hems':
+      return renderShowTexture('M12 27H88 M12 34H88 M16 30H23 M33 30H40 M50 30H57 M67 30H74 M12 64H88 M12 71H88 M24 67H31 M41 67H48 M58 67H65 M75 67H82', c, o);
+    case 'wearit-cap-gores':
+      return renderShowTexture('M18 83Q21 39 50 18Q79 39 82 83 M33 84Q32 47 50 18Q68 47 67 84 M50 18V84 M23 66Q50 56 77 66', c, o);
+    case 'wearit-pleat-darts':
+      return renderShowTexture('M23 13L31 46L22 88 M30 13L36 46L29 88 M49 13L57 46L48 88 M56 13L62 46L55 88 M75 13L83 46L74 88', c, o);
+    case 'aftersunset-broken-reflections':
+      return renderShowTexture('M27 18V26 M27 34V51 M23 59V69 M29 76V86 M51 13V33 M47 42V53 M53 61V79 M75 25V45 M79 53V63 M73 71V88', c, o);
+    case 'aftersunset-wire-sags':
+      return renderShowTexture('M12 18Q44 43 88 18 M12 55Q54 80 88 55 M28 28L27 34 M51 31V38 M74 26L76 32 M31 65L30 71 M57 67V74 M78 61L80 67', c, o);
+    case 'aftersunset-lit-ledges':
+      return renderShowTexture('M15 26H61V31H84 M27 48H85 M15 54H47 M20 76H72V81H88 M24 22V26 M48 22V26 M61 44V48 M38 72V76', c, o);
+    case 'aftersunset-glass-streaks':
+      return renderShowTexture('M16 58L43 14 M23 60L46 23 M41 83L76 22 M49 84L80 31 M68 87L88 52 M18 76L22 69', c, o);
+    case 'aftersunset-dusk-hatching':
+      return renderShowTexture('M18 27L34 23 M47 20L63 16 M26 46L42 42 M57 39L78 34 M13 67L32 62 M45 60L63 55 M29 83L49 78 M64 75L85 70', c, o);
+    case 'morealbum-paper-hinges':
+      return renderShowTexture('M24 13V87 M29 13V87 M65 13V87 M70 13V87 M29 30L39 26 M55 61L65 57 M29 78L39 74', c, o);
+    case 'morealbum-proof-marks':
+      return renderShowTexture('M27 21V35 M20 28H34 M67 51V65 M60 58H74 M37 71V83 M31 77H43 M59 19H78 M18 55H36', c, o);
+    case 'morealbum-page-curls':
+      return renderShowTexture('M15 30Q44 15 83 27L77 38Q48 27 19 42 M17 64Q49 51 86 65L79 77Q48 64 21 78 M74 30L77 38 M76 68L79 77', c, o);
+    case 'morealbum-trim-guides':
+      return renderShowTexture('M22 18V31H35 M65 18H78V31 M22 69V82H35 M65 82H78V69 M42 24H48 M53 76H59 M28 45V51 M72 45V51', c, o);
+    case 'morealbum-negative-gutters':
+      return renderShowTexture('M12 34H88 M12 40H88 M12 67H88 M12 73H88 M31 14V27 M37 47V60 M61 14V27 M67 47V60 M25 80V88 M72 80V88', c, o);
+
     default: return '';
   }
 }
@@ -4896,6 +4948,37 @@ function renderRing(attr) {
       return renderDramaFrame('M8 92V31H20V92 M80 92V31H92V92 M8 47H20 M8 73H20 M80 47H92 M80 73H92 M10 10L47 20 M53 20L90 10 M12 17L46 26 M54 26L88 17 M31 92L50 86L69 92', c);
     case 'littledetour-shop-sign-bracket':
       return renderDramaFrame('M7 92V8H38Q48 8 48 17H31 M7 22Q23 22 23 8 M93 92V8H62Q52 8 52 17H69 M93 22Q77 22 77 8 M10 36H19V76H10 M81 36H90V76H81 M28 92H72 M36 92V86 M64 92V86', c);
+
+    case 'sharedtable-chair-backs':
+      return renderDramaFrame('M6 91V31Q6 17 20 17V78 M80 78V17Q94 17 94 31V91 M12 32H20 M12 44H20 M80 32H88 M80 44H88 M9 83H27 M73 83H91 M30 8H70 M35 93H65', c);
+    case 'sharedtable-mat-fringe':
+      return renderDramaFrame('M13 8L88 13L83 92L8 87Z M16 15L80 20 M15 79L76 84 M21 9L22 3 M38 10L39 4 M55 11L56 5 M72 12L73 6 M20 88L19 95 M38 89L37 96 M56 90L55 97 M74 91L73 98', c);
+    case 'sharedtable-serving-handles':
+      return renderDramaFrame('M26 10Q50 3 74 10L87 29V71L74 90Q50 97 26 90L13 71V29Z M13 35H5V65H13 M87 35H95V65H87 M30 16H70 M30 84H70', c);
+    case 'betterview-canted-glazing':
+      return renderDramaFrame('M5 89L16 11L84 6L95 89Z M16 11L26 27 M84 6L74 27 M5 89L25 77 M95 89L75 77 M16 11L11 72 M84 6L90 72 M35 9V20 M64 8V19', c);
+    case 'betterview-stepped-parapet':
+      return renderDramaFrame('M7 91V30H15V16H30V7H44 M56 7H70V16H85V30H93V91 M7 91H28V85H72V91H93 M8 46H17 M83 46H92 M8 65H17 M83 65H92', c);
+    case 'betterview-facade-fins':
+      return renderDramaFrame('M6 9L19 17V85L6 93Z M94 9L81 17V85L94 93Z M6 30L19 36 M6 53L19 58 M6 76L19 80 M94 30L81 36 M94 53L81 58 M94 76L81 80 M29 7L50 12L71 7 M29 93H71', c);
+    case 'wearit-scalloped-trim':
+      return renderDramaFrame('M9 29Q0 21 9 15Q5 4 17 8Q24 0 31 9 M69 9Q76 0 83 8Q95 4 91 15Q100 21 91 29 M9 39V70Q3 80 14 84L23 94H40 M91 39V70Q97 80 86 84L77 94H60 M14 85Q50 76 86 85', c);
+    case 'wearit-visor-sweep':
+      return renderDramaFrame('M7 75V30Q7 7 30 7H70Q93 7 93 30V75 M14 59V32 M86 59V32 M8 78Q50 62 92 78L84 92Q50 82 16 92Z M35 8L31 20 M65 8L69 20', c);
+    case 'wearit-embroidered-bands':
+      return renderDramaFrame('M6 11H20V89H6Z M80 11H94V89H80Z M9 23L17 31L9 39L17 47L9 55L17 63L9 71L17 79 M83 23L91 31L83 39L91 47L83 55L91 63L83 71L91 79 M31 8L39 16L47 8 M53 8L61 16L69 8 M31 92H69', c);
+    case 'aftersunset-festoon-wire':
+      return renderDramaFrame('M5 8Q50 31 95 8 M18 15V24Q13 31 18 34Q23 31 18 24 M50 20V29Q45 36 50 39Q55 36 50 29 M82 15V24Q77 31 82 34Q87 31 82 24 M8 48V91H27 M92 48V91H73 M40 94H60', c);
+    case 'aftersunset-lit-balcony':
+      return renderDramaFrame('M6 11H94 M11 11V28 M89 11V28 M7 72H93V91H7Z M21 72V91 M35 72V91 M50 72V91 M65 72V91 M79 72V91 M8 39V58 M92 39V58', c);
+    case 'aftersunset-shutter-wings':
+      return renderDramaFrame('M6 17L21 8V89L6 81Z M79 8L94 17V81L79 89Z M9 30L18 25 M9 44L18 39 M9 58L18 53 M9 72L18 67 M82 25L91 30 M82 39L91 44 M82 53L91 58 M82 67L91 72 M32 8H68 M28 94H72', c);
+    case 'morealbum-sleeve-flaps':
+      return renderDramaFrame('M8 21L21 8H79L92 21V81L79 94H21L8 81Z M8 21H27L21 8 M73 21H92 M79 8L73 21 M8 81H27L21 94 M73 81H92 M73 81L79 94 M8 39V63 M92 39V63', c);
+    case 'morealbum-concertina-edges':
+      return renderDramaFrame('M8 12L20 7L32 12L44 7 M56 7L68 12L80 7L92 12 M8 12V88L20 93L32 88L44 93 M56 93L68 88L80 93L92 88V12 M12 29L19 26V72L12 75 M88 29L81 26V72L88 75', c);
+    case 'morealbum-binder-spine':
+      return renderDramaFrame('M18 8H91V92H18Z M27 8V92 M19 25H9Q3 30 9 35H19 M19 46H9Q3 51 9 56H19 M19 67H9Q3 72 9 77H19 M42 9V17 M75 9V17 M42 83V91 M75 83V91', c);
 
     default: return '';
   }
@@ -6790,6 +6873,65 @@ function renderShape(attr) {
     case 'littledetour-hanging-sign':
       return `<g opacity="${o}" stroke-linecap="round" stroke-linejoin="round"><path d="M25 79V23H67Q77 23 77 33H39V28H31V79Z M42 43H77V69L69 76H42L35 69V50Z" fill="${c}"/><path d="M45 34V44 M69 34V44" fill="none" stroke="${c}" stroke-width="3"/><path d="M44 56V65 M51 56V65 M44 60H51 M61 65V56H68 M61 60H66" fill="none" stroke="#fffaf4" stroke-width="2.3"/></g>`;
 
+    case 'sharedtable-serving-platter':
+      return `<g opacity="${o}"><ellipse cx="50" cy="55" rx="31" ry="20" fill="${c}"/><path d="M23 54Q50 78 77 54 M26 44Q50 28 74 44" fill="none" stroke="#fffaf4" stroke-width="2.4"/><circle cx="37" cy="49" r="6" fill="#fffaf4"/><circle cx="57" cy="45" r="7" fill="#fffaf4"/><path d="M51 58L62 53L69 60L58 65Z" fill="#fffaf4"/></g>`;
+    case 'sharedtable-floor-spread':
+      return renderDramaIllustration('M20 39L57 22L83 59L43 81Z M23 38L17 34L14 38L20 43Z M79 60L86 62L85 68L78 65Z',
+        'M27 43L55 30L74 57L44 73Z M33 46Q39 39 45 45Q45 53 37 53Z M52 42Q59 35 65 43Q63 51 56 49Z M44 60Q51 52 57 60Q55 67 48 66Z', c, o);
+    case 'sharedtable-bowl-stack':
+      return renderDramaIllustration('M22 54H78Q74 76 50 79Q26 76 22 54Z M27 39H73Q70 55 50 57Q30 55 27 39Z M32 25H68Q65 40 50 42Q35 40 32 25Z',
+        'M28 61Q50 76 72 61 M34 46Q50 55 66 46 M38 31Q50 38 62 31', c, o);
+    case 'sharedtable-long-table':
+      return renderDramaIllustration('M30 28H70L82 60H18Z M23 63H29L26 79H20Z M71 63H77L80 79H74Z M12 37H21V53H12Z M79 37H88V53H79Z M29 19H42V25H29Z M58 19H71V25H58Z',
+        'M27 52H73 M38 36H46 M54 36H62 M34 44H43 M57 44H66 M35 29L28 52 M65 29L72 52', c, o);
+    case 'betterview-panorama':
+      return renderDramaIllustration('M18 27L50 21L82 27V73L50 80L18 73Z M24 33V67L47 72V29Z M53 29V72L76 67V33Z',
+        'M27 57H33V47H39V60H44 M56 58H61V43H68V54H73 M50 28V73', c, o);
+    case 'betterview-stepped-skyline':
+      return renderDramaIllustration('M20 77V49H32V34H44V47H51V22H65V42H78V77Z',
+        'M26 56V61 M26 67V71 M37 42V47 M37 54V59 M57 31V37 M57 45V51 M57 60V66 M70 50V56 M70 63V69 M24 76H74', c, o);
+    case 'betterview-reflective-building':
+      return renderDramaIllustration('M31 80V31L59 19L75 33V80Z M38 35L55 27V73H38Z M62 29V73H69V36Z',
+        'M34 47L57 37 M34 59L57 49 M34 71L57 61 M59 23V78 M64 42L70 46 M64 55L70 59 M64 68L70 72', c, o);
+    case 'betterview-viewing-terrace':
+      return renderDramaIllustration('M18 63L49 48L82 63V70L50 85L18 70Z M22 46L26 44V60L22 62Z M47 34H52V50H47Z M74 45L78 47V62L74 60Z',
+        'M23 67L50 79L76 67 M25 48L50 37L75 49 M28 55L50 45L72 55 M38 44V55 M62 44V55', c, o);
+    case 'wearit-rida':
+      return renderDramaIllustration('M35 23Q50 12 65 23L76 49Q50 61 24 49Z M30 57Q50 64 70 57L80 79Q50 90 20 79Z M41 27Q50 20 59 27L63 40Q50 49 37 40Z',
+        'M29 47Q50 56 71 47 M28 75Q50 83 72 75 M39 62L35 76 M60 62L65 76 M43 51L50 46L57 51', c, o);
+    case 'wearit-embroidered-topi':
+      return renderDramaIllustration('M24 35Q50 17 76 35V67Q50 83 24 67Z M30 39Q50 28 70 39V45Q50 35 30 45Z',
+        'M25 58Q50 73 75 58 M29 49L36 44L43 51L50 46L57 51L64 44L71 49 M31 64L37 60L43 67 M57 67L63 60L69 64', c, o);
+    case 'wearit-everyday-cap':
+      return renderDramaIllustration('M23 56Q23 25 48 23Q73 24 73 56Z M27 59Q53 51 77 58L84 65Q66 79 30 72L18 67Z',
+        'M48 27V49 M30 51Q31 34 41 29 M56 29Q65 36 66 50 M28 64Q53 57 74 63 M44 23H51', c, o);
+    case 'wearit-clear-glasses':
+      return `<g opacity="${o}" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 39H43V58Q32 71 21 58Z M57 39H79V58Q68 71 57 58Z M43 44Q50 38 57 44 M21 41L15 31 M79 41L85 31"/><path d="M27 47L34 43 M63 47L70 43" stroke-width="2.5"/></g>`;
+    case 'aftersunset-bulb-string':
+      return `<g opacity="${o}" stroke="${c}" stroke-width="3" stroke-linecap="round" fill="none"><path d="M17 25Q49 49 83 25 M28 33V44 M50 37V55 M73 32V43"/></g>` +
+        renderDramaIllustration('M23 44H33V50Q41 65 28 70Q15 65 23 50Z M45 55H55V61Q63 76 50 81Q37 76 45 61Z M68 43H78V49Q86 64 73 69Q60 64 68 49Z',
+          'M25 55L28 60L31 55 M47 66L50 71L53 66 M70 54L73 59L76 54', c, o);
+    case 'aftersunset-night-window':
+      return renderDramaIllustration('M25 21H75V79H25Z M32 28V70H47V28Z M53 28V70H68V28Z M20 80H80V85H20Z',
+        'M35 59V54H40V62H44 M56 58V48H61V61H65 M34 34L42 30 M56 35L63 31 M30 75H70', c, o);
+    case 'aftersunset-light-cluster':
+      return renderDramaIllustration('M28 23H73V28H28Z M31 46H43L47 58H27Z M55 59H69L75 73H49Z M48 33H60L64 45H44Z',
+        'M34 27V46 M38 27V46 M52 27V33 M56 27V33 M60 27V59 M64 27V59 M32 53H41 M49 40H59 M54 67H69', c, o);
+    case 'aftersunset-water-glow':
+      return renderDramaIllustration('M31 24H38V36H31Z M46 18H54V35H46Z M65 28H72V39H65Z M29 43H43V48H29Z M45 42H58V48H45Z M61 45H77V50H61Z M25 55H40V60H25Z M44 55H62V61H44Z M59 66H79V71H59Z M35 67H50V72H35Z M20 77H73V82H20Z',
+        'M32 45H39 M48 45H55 M29 58H36 M47 58H58 M39 70H46 M26 80H64', c, o);
+    case 'morealbum-foldout-album':
+      return renderDramaIllustration('M19 29L39 23L60 31L81 25V74L60 81L39 73L19 80Z M25 36L34 33V64L25 67Z M45 36L54 40V69L45 65Z M66 39L75 36V66L66 69Z',
+        'M39 28V68 M60 36V76 M25 73L33 71 M46 72L53 75 M66 75L75 72', c, o);
+    case 'morealbum-contact-sheet':
+      return renderDramaIllustration('M21 23H79V79H21Z M27 30H46V47H27Z M53 30H72V47H53Z M27 54H46V71H27Z M53 54H72V71H53Z',
+        'M29 44L35 37L43 44 M56 43L61 36L69 43 M30 67L35 60L43 67 M56 67L62 61L69 67 M25 26H30 M70 75H75', c, o);
+    case 'morealbum-overlapping-prints':
+      return renderDramaIllustration('M19 28L59 21L66 62L26 69Z M39 35L77 41L70 82L32 76Z M27 34L54 30L58 52L31 57Z M45 44L69 48L65 69L40 65Z',
+        'M30 51L38 40L46 45L50 40L55 49 M43 61L51 52L58 59L63 55L67 63 M42 73L62 76', c, o);
+    case 'morealbum-selfie-phone':
+      return `<g opacity="${o}"><path d="M34 18H66Q73 18 73 25V77Q73 84 66 84H34Q27 84 27 77V25Q27 18 34 18Z M33 29H67V72H33Z" fill="${c}" fill-rule="evenodd"/><circle cx="43" cy="47" r="4.5" fill="${c}"/><circle cx="58" cy="47" r="4.5" fill="${c}"/><path d="M36 64Q36 54 43 54Q50 54 50 64Z M51 64Q51 54 58 54Q65 54 65 64Z" fill="${c}"/><path d="M45 23H55 M46 78H54" stroke="#fffaf4" stroke-width="2.4" stroke-linecap="round"/></g>`;
+
     default: return '';
   }
 }
@@ -8211,6 +8353,47 @@ function renderAccent(attr, motifScale = 1) {
         out += `<g transform="translate(${cx} ${cy})"><path d="M0-7L6-2V6H-6V-2Z M0-3L-3 0V3H3V0Z" fill="${c}" fill-rule="evenodd"/></g>`; break;
       case 'littledetour-flower-wrap':
         out += `<g transform="translate(${cx} ${cy})"><path d="M-6-1L0 7L6-1L0 2Z M-5-3Q-7-7-3-6Q-1-9 1-5Q6-8 6-3L1 0Z" fill="${c}"/><path d="M-2 2L2 2" stroke="#fffaf4" stroke-width="1.4"/></g>`; break;
+
+      case 'sharedtable-ladle':
+        out += `<g transform="translate(${cx} ${cy}) rotate(25)"><path d="M-1-8H2V1Q9 0 7 5Q2 10-3 5Q-5 1-1 1Z" fill="${c}"/></g>`; break;
+      case 'sharedtable-serving-tongs':
+        out += `<g transform="translate(${cx} ${cy})" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"><path d="M-6 6L-2-5Q0-8 2-5L6 6 M-7 3L-4 5 M4 5L7 3"/></g>`; break;
+      case 'sharedtable-bowl-lid':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-7 4Q-5-4-1-4V-7H2V-4Q6-3 7 4Z M-8 5H8V7H-8Z" fill="${c}"/></g>`; break;
+      case 'sharedtable-chair-stool':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-5-7H5V0H7V3H4V8H2V3H-2V8H-4V3H-7V0H-5Z" fill="${c}"/><path d="M-2-4H2" stroke="#fffaf4" stroke-width="1.5"/></g>`; break;
+      case 'betterview-window-latch':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-3-7H2V-1H7V3H2V7H-3Z" fill="${c}"/><path d="M-1-4V-2" stroke="#fffaf4" stroke-width="1.4"/></g>`; break;
+      case 'betterview-lift-buttons':
+        out += `<g transform="translate(${cx} ${cy})"><rect x="-5" y="-8" width="10" height="16" rx="2" fill="${c}"/><path d="M-2-2L0-5L2-2 M-2 2L0 5L2 2" fill="none" stroke="#fffaf4" stroke-width="1.4"/></g>`; break;
+      case 'betterview-facade-bracket':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-6-6H6V-3H-2V6H-6Z M-2 2L4-3L6-1L0 5Z" fill="${c}"/></g>`; break;
+      case 'betterview-direction-marker':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-7-4H2V-7L8 0L2 7V4H-7Z" fill="${c}"/><path d="M-3-1H1" stroke="#fffaf4" stroke-width="1.4"/></g>`; break;
+      case 'wearit-stitch-fan':
+        out += `<g transform="translate(${cx} ${cy})" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"><path d="M0 6L-7-3 M0 6L-3-7 M0 6L3-7 M0 6L7-3 M-5 1H5"/></g>`; break;
+      case 'wearit-cap-peak':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-7-1Q0-8 7-1L8 4Q0 9-8 4Z" fill="${c}"/><path d="M-4 3Q0 0 4 3" fill="none" stroke="#fffaf4" stroke-width="1.5"/></g>`; break;
+      case 'wearit-eyelet-pair':
+        out += `<g transform="translate(${cx} ${cy})" fill="none" stroke="${c}" stroke-width="2"><ellipse cx="-4" cy="0" rx="2.5" ry="4"/><ellipse cx="4" cy="0" rx="2.5" ry="4"/><path d="M-1-5L1 5 M-1 5L1-5"/></g>`; break;
+      case 'wearit-thread-cross':
+        out += `<g transform="translate(${cx} ${cy})" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"><path d="M-6-6L6 6 M-6 6L6-6 M-5-7L-7-5 M5 7L7 5 M-7 5L-5 7 M5-7L7-5"/></g>`; break;
+      case 'aftersunset-filament-bulb':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-3-7H3V-3Q9 2 4 6H-4Q-9 2-3-3Z" fill="${c}"/><path d="M-2 1L0 4L2 1 M-2-5H2" fill="none" stroke="#fffaf4" stroke-width="1.4"/></g>`; break;
+      case 'aftersunset-pull-switch':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-5-7H5V-3H1V3H4V8H-4V3H-1V-3H-5Z" fill="${c}"/></g>`; break;
+      case 'aftersunset-light-socket':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-6-6H6V0L3 3H-3L-6 0Z M-3 4H3V7H-3Z" fill="${c}"/><path d="M-4-3H4 M-3 0H3" stroke="#fffaf4" stroke-width="1.3"/></g>`; break;
+      case 'aftersunset-reflection-dashes':
+        out += `<g transform="translate(${cx} ${cy})" fill="${c}"><path d="M-2-8H2V-3H-2Z M-5-1H4V2H-5Z M-2 4H7V7H-2Z M-8 4H-5V7H-8Z"/></g>`; break;
+      case 'morealbum-mounting-tab':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-7-6H7L-7 8Z M-3-2V1L0-2Z" fill="${c}" fill-rule="evenodd"/></g>`; break;
+      case 'morealbum-binder-clip':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-6-1H6L4 7H-4Z" fill="${c}"/><path d="M-3-1L-5-6Q0-10 5-6L3-1" fill="none" stroke="${c}" stroke-width="1.8"/></g>`; break;
+      case 'morealbum-page-number':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-6-7H2L6-3V7H-6Z" fill="${c}"/><path d="M1-7V-2H6 M-2 1L0-1V4 M-3 4H3" fill="none" stroke="#fffaf4" stroke-width="1.5"/></g>`; break;
+      case 'morealbum-self-timer':
+        out += `<g transform="translate(${cx} ${cy})" fill="none" stroke="${c}" stroke-width="2"><circle cx="0" cy="1" r="6"/><path d="M0-5V1L3 3 M-2-8H2 M5-5L7-7"/></g>`; break;
 
     }
     if (motifScale !== 1) out += '</g>';

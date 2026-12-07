@@ -147,7 +147,7 @@ Themes rotate regularly — archive stale ones, add fresh ones. Keep **5–8 act
 
 ### Current Little Moments Collection
 
-Five themes draw from the existing photo collection, concentrating on moments within trips rather than repeating the previous destinations or inventing shared hobbies:
+Ten active themes draw from the existing photo collection, concentrating on moments within trips rather than repeating the previous destinations or inventing shared hobbies. The original five remain playable alongside the five additions below; this was an explicit expansion, not an archive/replace rotation.
 
 | Theme | Rendering style | Background identity | Center illustrations | Photo references |
 |-------|-----------------|---------------------|----------------------|------------------|
@@ -157,7 +157,7 @@ Five themes draw from the existing photo collection, concentrating on moments wi
 | Five More Minutes | Cute Light | Pastel lavender, apricot, mist blue | Shoulder-rest pair, floral duvet, cushion stack, reclining seat | 35, 41, 53 |
 | Shall We Take a Little Detour? | Standard | Pastel peach, sage, vanilla | Canal lock gates, market roof, flower display, H/F hanging sign | 82-85, 92, 94 |
 
-All five use `highContrast: true`, `softIllustration: true`, and `showThemeName: true`. They retain opaque photo backing, deep separated match colors, authored-scale centers/frames, and 1.25-scale corner motifs. There are 80 new renderer cases and 55 authored motif explanations, presented as 13 exact-renderer guide cards per theme. The center retains the h❤f monogram, with balanced natural-language title labels instead of full couple names.
+All ten use `highContrast: true`, `softIllustration: true`, and `showThemeName: true`. They retain opaque photo backing, deep separated match colors, authored-scale centers/frames, and 1.25-scale corner motifs. Each five-theme set contributes 80 renderer cases and 55 authored motif explanations, presented as 13 exact-renderer guide cards per theme. The center retains the h❤f monogram, with balanced natural-language title labels instead of full couple names.
 
 The richer palette trial was replaced with softer pastel backgrounds, quieter texture inks, and less saturated matching colors. Travel, holiday, and detour use rose, forest, denim blue, and ochre; desserts and comfort use berry, forest, violet, and ochre. Softness must not introduce near-matches: keep pairwise Lab distance at least 45 within each matching dimension, at least 20 between decorative backgrounds, and rendered foreground/background contrast at least 3:1. Backgrounds remain decorative, never matchable. Preserve artwork, opacity, sizing, archives, schedules, and game rules; soften the palette rather than fading the tile/photo backing or adding sticker outlines. The pastel revision passes all 10 validator checks and 7 regression tests, with actual-size Edge review of all five boards.
 
@@ -168,6 +168,26 @@ The richer palette trial was replaced with softer pastel backgrounds, quieter te
 The five former place themes moved unchanged to the top of `ARCHIVED_THEMES`, raising the archive from 26 to 31. Their definitions, artwork, center labels, and authored guides remain intact. The separate five-theme birthday schedule and all photo-selection state are unchanged.
 
 **Verification completed December 1, 2026:** all 10 validator checks and all 7 renderer/gameplay regression tests pass. Isolated Edge checks exercised all five themes at 390px and 1280px widths: 25 tiles, 13 guide cards, guide/back navigation, no horizontal overflow, center-label SVG bounds, matching to completion, the 25-piece animated photo reveal, and reset. The final dessert-counter refinement was rechecked through both viewport gameplay paths. Artwork was visually reviewed alone and with frames/corners at 70px and 100px tile sizes. A deterministic baseline comparison confirmed all 31 archived definitions, guides, center renderings, and 3,348 foreground/background combinations remain unchanged, as do the scheduled birthday definitions. Browser tests used disposable profiles and a mock photo endpoint; real photo state was not advanced.
+
+### More Little Moments — December 7 Additions
+
+These five were added alongside the existing five after reviewing the expanded 91-photo collection and recent archived artwork. They follow the approved soft, non-sticker treatment rather than repeating the earlier bold-palette trial.
+
+| Theme | Style | Background identity | Center illustrations | Photo references |
+|-------|-------|---------------------|----------------------|------------------|
+| Pull Up a Chair | Cute Light | Light terracotta, olive cream, pale slate | Shared platter, low floor spread, nested bowls, long group table | 24, 54, 63, 67 |
+| The View Is Better With You | Standard | Glacier, wisteria, warm stone | Faceted panorama, stepped skyline, reflective building, viewing terrace | 26, 27, 79, 80, 112 |
+| You Wear It Best | Cute Light | Orchid, jade, pale yellow | Two-piece rida, embroidered topi, casual cap, clear glasses | 25, 30, 98, 100, 104 |
+| After Sunset, Still You | Standard | Periwinkle, apricot, sea glass | Hanging bulbs, night window, staggered light cluster, water reflections | 28, 45, 107 |
+| One More for the Album | Standard | Lemon paper, lavender, soft coral | Fold-out album, contact sheet, overlapping prints, paired-selfie phone | 25, 30, 97, 108 |
+
+The new vocabulary remains separate from nearby themes: group serving rather than the archived dinner menu; faceted urban views rather than landmark towers or oval airplane windows; garment construction rather than duvets; evening fittings and broken light rather than stars/moons; and paper sleeves, concertina folds and binder spines rather than cinema film strips or game-date photo corners.
+
+The guides distinguish visible references from supporting drawings. Do not identify other people, infer a meal's recipe or occasion, name an unconfirmed building, or claim ownership of the illustrated albums, tableware or light fittings. Preserve the rida's separate upper cape and skirt; the topi's embroidery is original geometric detail, never invented sacred writing. No brands, logos, passenger data, private captions or detailed portraits are copied.
+
+The 31 archived themes, five scheduled birthday themes, original five active themes, and December 7 daily-photo shuffle/anchor are unchanged by this addition. Existing regression tests iterate every active theme, including all ten boards, actual-renderer guide coverage and photo links.
+
+**Verification completed December 7, 2026:** all 10 theme-validator checks and all 43 combined Tiles/Cabo regression tests pass. Edge layout checks cover the five additions at 390px and 1280px: 25 tiles, 13 guide cards, in-bounds center labels, and no horizontal overflow. Artwork was reviewed at 70px and 100px tile sizes. A deterministic baseline comparison preserves the original five active themes, all 31 archived themes, all five birthday themes, existing guides, and 4,428 rendered foreground/background combinations. Photo files, the shuffled manifest, and the rotation server are unchanged.
 
 ### Archived Places-in-Our-Story Collection
 
