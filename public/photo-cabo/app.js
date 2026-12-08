@@ -1,6 +1,9 @@
+import { createCamera } from './camera.js';
+
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'photo-cabo-seat';
 const socket = window.io('/photo-cabo');
+const camera = createCamera(socket);
 let state = null;
 let table = null;
 let session = readSaved();
@@ -708,6 +711,7 @@ function renderLobby() {
 }
 
 function render() {
+  camera.update(state, connected);
   const focus = document.activeElement?.dataset.focus;
   document.body.classList.toggle('playing', Boolean(state?.game));
   $('welcome').hidden = Boolean(state);
@@ -768,6 +772,7 @@ function leave() {
 }
 
 function resetSeat() {
+  camera.stop();
   clearTableFeedback();
   $('confirm').close();
   confirmAction = null;
@@ -859,6 +864,7 @@ socket.on('state', next => {
 });
 socket.on('room-closed', payload => { resetSeat(); notice(payload.message); });
 socket.on('session-replaced', payload => {
+  camera.stop(false);
   clearTableFeedback();
   session = null; state = null; retainPhotos([]); connected = false;
   socket.disconnect(); render();

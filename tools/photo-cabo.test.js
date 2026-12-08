@@ -489,6 +489,231 @@ test('reconnection requires the private token, pauses offline play, replaces old
   assert.equal(namespace.connect('late').request('resume', host).ok, false);
 });
 
+test('camera signaling reaches only the current partner, validates sessions and leaves game state untouched', t => {
+  const namespace = fakeNamespace();
+  const iceServers = [{ urls: 'turn:relay.example.test', username: 'test', credential: 'test' }];
+  const service = attach(namespace, { photos, iceServers });
+  t.after(service.close);
+  const a = namespace.connect('a'), b = namespace.connect('b'), outsider = namespace.connect('outsider');
+  const host = a.request('create', { name: 'H' });
+  b.request('join', { name: 'F' });
+  const readyA = { type: 'ready', session: 'camera-a', enabled: true };
+  const readyB = { type: 'ready', session: 'camera-b', enabled: false };
+  assert.equal(a.request('camera', readyA).ok, false, 'no video before a game starts');
+  a.request('start');
+  const room = service.rooms.get(host.code);
+  const before = JSON.stringify(room.game);
+  assert.equal(outsider.request('camera', readyA).ok, false);
+  assert.deepEqual(a.request('camera', readyA), { ok: true, iceServers, peer: null });
+  assert.deepEqual(b.request('camera', readyB).peer, { session: 'camera-a', enabled: true });
+  const offer = { type: 'description', session: 'camera-a', peerSession: 'camera-b',
+    description: { type: 'offer', sdp: 'v=0\r\nvideo-test' }, token: 'not-relayed' };
+  assert.equal(a.request('camera', offer).ok, true);
+  const received = b.messages.filter(message => message.event === 'camera').at(-1).payload;
+  assert.deepEqual(received, { type: 'description', session: 'camera-a', peerSession: 'camera-b', description: offer.description });
+  assert.equal(b.request('camera', { ...offer, session: 'camera-b', peerSession: 'camera-a' }).ok, false, 'only host offers');
+  assert.equal(a.request('camera', { ...offer, peerSession: 'old-session' }).ok, false);
+  assert.equal(a.request('camera', { ...offer, description: { type: 'offer', sdp: 'v=0' + 'x'.repeat(32768) } }).ok, false);
+  const candidate = { candidate: 'candidate:video-test', sdpMid: '0', sdpMLineIndex: 0 };
+  assert.equal(a.request('camera', { type: 'candidate', session: 'camera-a', peerSession: 'camera-b', candidate }).ok, true);
+  assert.equal(a.request('camera', { type: 'candidate', session: 'camera-a', peerSession: 'camera-b',
+    candidate: { ...candidate, candidate: 123 } }).ok, false);
+  assert.equal(a.request('camera', { type: 'status', session: 'camera-a', enabled: 'yes' }).ok, false);
+  assert.equal(a.request('camera', { type: 'status', session: 'camera-a', enabled: false }).ok, true);
+  assert.ok(outsider.messages.every(message => message.event === 'table'));
+  assert.equal(JSON.stringify(room.game), before, 'camera traffic does not change hidden cards or turns');
+  assert.equal(a.request('camera', { type: 'stop', session: 'camera-a' }).ok, true);
+  assert.equal(b.messages.at(-1).payload.type, 'stopped');
+  assert.equal(a.request('camera', offer).ok, false);
+  assert.equal(a.request('camera', { ...readyA, session: 'camera-new' }).ok, true);
+  assert.equal(a.request('camera', offer).ok, false, 'an earlier camera attempt cannot signal after retry');
+});
+
+test('camera connections stop on seat replacement or disconnect and cannot keep an idle table alive', t => {
+  let time = 0;
+  const namespace = fakeNamespace();
+  const service = attach(namespace, { photos, now: () => time, idleTimeout: 1000 });
+  t.after(service.close);
+  const a = namespace.connect('a'), b = namespace.connect('b');
+  const host = a.request('create', { name: 'H' });
+  b.request('join', { name: 'F' });
+  a.request('start');
+  a.request('camera', { type: 'ready', session: 'old-camera', enabled: true });
+  b.request('camera', { type: 'ready', session: 'guest-camera', enabled: true });
+  const replacement = namespace.connect('replacement');
+  assert.equal(replacement.request('resume', host).ok, true);
+  assert.ok(b.messages.some(message => message.event === 'camera' && message.payload.type === 'stopped' &&
+    message.payload.session === 'old-camera'));
+  assert.equal(a.request('camera', { type: 'status', session: 'old-camera', enabled: true }).ok, false);
+  replacement.request('camera', { type: 'ready', session: 'new-camera', enabled: true });
+  replacement.disconnect();
+  assert.ok(b.messages.some(message => message.event === 'camera' && message.payload.type === 'stopped' &&
+    message.payload.session === 'new-camera'));
+  const resumed = namespace.connect('resumed');
+  resumed.request('resume', host);
+  time = 999;
+  assert.equal(resumed.request('camera', { type: 'ready', session: 'last-camera', enabled: true }).ok, true);
+  time = 1000;
+  service.clean();
+  assert.equal(service.rooms.size, 0, 'video is not an accepted game action for the idle timer');
+  assert.ok(b.messages.some(message => message.event === 'room-closed'));
+});
+
+function cameraClient(options = {}) {
+  const nodes = new Map(), handlers = {}, peers = [], requests = [], captures = [], timers = new Map();
+  const events = {};
+  let timerId = 0;
+  const node = id => {
+    if (!nodes.has(id)) nodes.set(id, {
+      hidden: false, attributes: {}, handlers: {}, open: false, srcObject: null,
+      setAttribute(key, value) { this.attributes[key] = value; },
+      addEventListener(event, callback) { this.handlers[event] = callback; },
+      showModal() { this.open = true; }, close() { this.open = false; },
+      play() { return Promise.resolve(); },
+    });
+    return nodes.get(id);
+  };
+  const track = { kind: 'video', stops: 0, stop() { this.stops++; } };
+  const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
+  class Peer {
+    constructor() {
+      this.connectionState = 'new';
+      this.candidates = [];
+      this.sender = { track: null, replaceTrack: async track => { this.sender.track = track; } };
+      peers.push(this);
+    }
+    addTransceiver(kind, config) { assert.equal(kind, 'video'); assert.equal(config.direction, 'sendrecv'); return { sender: this.sender }; }
+    async createOffer() { return { type: 'offer', sdp: 'v=0\r\noffer' }; }
+    async createAnswer() { return { type: 'answer', sdp: 'v=0\r\nanswer' }; }
+    async setLocalDescription(description) { this.localDescription = { ...description, toJSON: () => description }; }
+    async setRemoteDescription(description) { this.remoteDescription = description; }
+    getTransceivers() { return [{ receiver: { track: { kind: 'video' } }, sender: this.sender }]; }
+    async addIceCandidate(candidate) { this.candidates.push(candidate); }
+    close() { this.connectionState = 'closed'; }
+  }
+  const socket = {
+    connected: true,
+    on(event, callback) { handlers[event] = callback; },
+    timeout() { return this; },
+    emit(event, payload, callback) {
+      requests.push(payload);
+      callback(null, { ok: true, iceServers: [], peer: options.peer || null });
+    },
+  };
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'photo-cabo', 'camera.js'), 'utf8')
+    .replace('export function', 'function');
+  const client = vm.runInNewContext(`${source}\ncreateCamera(socket);`, {
+    socket,
+    document: { getElementById: node },
+    window: { isSecureContext: options.secure !== false, RTCPeerConnection: Peer,
+      addEventListener: (event, callback) => { events[event] = callback; } },
+    navigator: { mediaDevices: { getUserMedia(constraints) {
+      captures.push(constraints);
+      return options.capture ? options.capture(stream) : Promise.resolve(stream);
+    } } },
+    RTCPeerConnection: Peer, MediaStream: class { constructor(tracks) { this.tracks = tracks; } },
+    crypto: { randomUUID: () => `camera-test-${requests.length}` },
+    setTimeout(callback) { timers.set(++timerId, callback); return timerId; },
+    clearTimeout(id) { timers.delete(id); },
+  });
+  const view = { game: {}, room: { you: options.seat || 0,
+    players: [{ name: 'H', connected: true }, { name: 'F', connected: true }] } };
+  return { client, nodes, peers, requests, captures, track, handlers, events, timers,
+    update: () => client.update(view, true),
+    click: id => node(id).handlers.click(),
+    flush: () => new Promise(resolve => setImmediate(resolve)),
+  };
+}
+
+test('camera stays opt-in and video-only, updates tracks without renegotiation, and releases hardware on stop', async () => {
+  const ui = cameraClient({ peer: { session: 'remote-camera', enabled: true } });
+  ui.update();
+  assert.equal(ui.captures.length, 0);
+  assert.equal(ui.nodes.get('partner-camera').hidden, true);
+  ui.click('camera-toggle');
+  await ui.flush();
+  assert.equal(ui.captures.length, 1);
+  assert.equal(ui.captures[0].audio, false);
+  assert.equal(ui.captures[0].video.facingMode, 'user');
+  assert.equal(ui.peers.length, 1);
+  assert.equal(ui.peers[0].sender.track, ui.track);
+  assert.equal(ui.requests.filter(signal => signal.type === 'description').length, 1);
+  assert.equal(ui.nodes.get('camera-toggle').attributes['aria-pressed'], 'true');
+  ui.click('camera-collapse');
+  assert.equal(ui.nodes.get('partner-camera').hidden, true);
+  assert.equal(ui.track.stops, 0, 'hiding partner video does not pretend to turn off your camera');
+  ui.click('camera-toggle');
+  await ui.flush();
+  assert.equal(ui.track.stops, 1);
+  assert.equal(ui.peers[0].sender.track, null);
+  assert.equal(ui.nodes.get('camera-toggle').attributes['aria-pressed'], 'false');
+  assert.equal(ui.nodes.get('partner-camera').hidden, true);
+  ui.click('camera-toggle');
+  await ui.flush();
+  assert.equal(ui.requests.filter(signal => signal.type === 'description').length, 1, 'turning video back on reuses the negotiated video track');
+  ui.events.pagehide();
+  assert.equal(ui.track.stops, 2);
+  assert.equal(ui.peers[0].connectionState, 'closed');
+  assert.equal(ui.nodes.get('camera-remote').srcObject, null);
+  assert.equal(ui.timers.size, 0);
+});
+
+test('partner video does not request local camera permission and early candidates wait for the offer', async () => {
+  const ui = cameraClient({ seat: 1, peer: { session: 'remote-camera', enabled: true } });
+  ui.update();
+  ui.handlers.camera({ type: 'ready', session: 'remote-camera', enabled: true });
+  const candidate = { candidate: 'early-candidate' };
+  ui.handlers.camera({ type: 'candidate', session: 'remote-camera', peerSession: 'camera-test-0', candidate });
+  ui.handlers.camera({ type: 'description', session: 'remote-camera', peerSession: 'camera-test-0',
+    description: { type: 'offer', sdp: 'v=0\r\noffer' } });
+  await ui.flush();
+  assert.equal(ui.captures.length, 0);
+  assert.equal(ui.peers.length, 1);
+  assert.equal(ui.peers[0].candidates.length, 1);
+  assert.equal(ui.requests.filter(signal => signal.type === 'description')[0].description.type, 'answer');
+  ui.click('camera-toggle');
+  await ui.flush();
+  assert.equal(ui.peers[0].sender.track, ui.track, 'the answering player sends on the offered video transceiver');
+  assert.equal(ui.peers.length, 1);
+  ui.handlers.camera({ type: 'status', session: 'old-camera', enabled: false });
+  assert.equal(ui.nodes.get('partner-camera').hidden, false, 'stale camera messages cannot hide the current partner');
+  ui.handlers.camera({ type: 'status', session: 'remote-camera', enabled: false });
+  assert.equal(ui.nodes.get('partner-camera').hidden, true);
+  ui.client.stop();
+});
+
+test('camera denial, cancelled permission prompts, disconnect and failed connections never leave capture running', async () => {
+  const denied = cameraClient({ capture: () => Promise.reject(Object.assign(new Error('Denied'), { name: 'NotAllowedError' })) });
+  denied.update(); denied.click('camera-toggle');
+  await denied.flush();
+  assert.match(denied.nodes.get('camera-status').textContent, /permission was not allowed/);
+  assert.equal(denied.requests.length, 0);
+  let grant;
+  const delayed = cameraClient({ capture: stream => new Promise(resolve => { grant = () => resolve(stream); }) });
+  delayed.update(); delayed.click('camera-toggle'); delayed.click('camera-toggle');
+  grant(); await delayed.flush();
+  assert.equal(delayed.track.stops, 1);
+  assert.equal(delayed.requests.length, 0, 'late permission cannot start a cancelled camera');
+  const connected = cameraClient({ peer: { session: 'remote-camera', enabled: true } });
+  connected.update(); connected.click('camera-toggle'); await connected.flush();
+  connected.client.update(null, false);
+  assert.equal(connected.track.stops, 1);
+  assert.equal(connected.nodes.get('camera-toggle').disabled, true);
+  const failed = cameraClient({ peer: { session: 'remote-camera', enabled: true } });
+  failed.update(); failed.click('camera-toggle'); await failed.flush();
+  const old = failed.peers[0];
+  old.connectionState = 'failed'; old.onconnectionstatechange();
+  assert.equal(failed.track.stops, 1);
+  assert.match(failed.nodes.get('camera-status').textContent, /could not connect/);
+  failed.click('camera-toggle'); await failed.flush();
+  assert.equal(failed.peers.length, 2, 'retry creates a fresh transport rather than reusing a failed peer');
+  failed.client.stop();
+  const insecure = cameraClient({ secure: false });
+  insecure.update();
+  assert.equal(insecure.nodes.get('camera-toggle').disabled, true);
+  assert.match(insecure.nodes.get('camera-status').textContent, /HTTPS/);
+});
+
 function resultClient(reducedMotion = false, tableUI = false) {
   const nodes = new Map(), handlers = {}, frames = [], scrolls = [];
   const timers = new Map();
@@ -530,7 +755,8 @@ function resultClient(reducedMotion = false, tableUI = false) {
     querySelectorAll() { return []; },
   };
   const socket = { on(event, callback) { handlers[event] = callback; } };
-  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'photo-cabo', 'app.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'photo-cabo', 'app.js'), 'utf8')
+    .replace(/^import .+;$/gm, '');
   const client = vm.runInNewContext(`${source}
     let wins = 0;
     ${tableUI ? '' : 'render = () => renderResults();'}
@@ -546,6 +772,7 @@ function resultClient(reducedMotion = false, tableUI = false) {
       queuedMoves() { return motionTimers.size; }
     });`, {
     document, window: { io: () => socket },
+    createCamera: () => ({ update() {}, stop() {} }),
     localStorage: { getItem() { return null; } },
     history: { replaceState() {} }, location: { pathname: '/photo-cabo/' },
     matchMedia: () => media,

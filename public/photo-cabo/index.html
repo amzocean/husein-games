@@ -51,7 +51,25 @@
       <div id="scores" class="scores"></div>
       <div id="last-event" class="last-event" aria-live="polite"></div>
       <section id="results" class="results" aria-labelledby="results-title" hidden></section>
-      <section class="hand-section opponent-section" aria-label="Your partner's cards"><div id="opponent-label" class="hand-label"></div><div id="opponent-hand" class="hand"></div></section>
+      <section class="hand-section opponent-section" aria-label="Your partner's cards">
+        <div class="opponent-header">
+          <div class="opponent-details">
+            <div id="opponent-label" class="hand-label"></div>
+            <div class="camera-controls">
+              <button id="camera-toggle" type="button" class="camera-button" aria-pressed="false" disabled>Turn camera on</button>
+              <button id="camera-collapse" type="button" class="camera-button" aria-controls="partner-camera" aria-expanded="true" hidden>Hide video</button>
+            </div>
+            <p id="camera-status" class="camera-status" role="status">Optional video only. Your camera is off.</p>
+          </div>
+          <aside id="partner-camera" class="partner-camera" aria-label="Partner video" hidden>
+            <video id="camera-remote" autoplay muted playsinline aria-label="Live partner video"></video>
+            <span id="camera-placeholder" class="camera-placeholder">Connecting...</span>
+            <span id="camera-name" class="camera-name"></span>
+            <button id="camera-expand" type="button" class="camera-expand" aria-label="Expand partner video"></button>
+          </aside>
+        </div>
+        <div id="opponent-hand" class="hand"></div>
+      </section>
       <section class="middle" aria-label="Card piles"><div id="piles" class="piles"></div><p id="table-feedback" class="table-feedback" role="status" aria-atomic="true" hidden></p></section>
       <section class="hand-section own-section" aria-label="Your cards">
         <div id="cabo-status" class="cabo-status" hidden></div>
@@ -80,6 +98,7 @@
         <li>An empty draw pile ends the round after the current move. The lowest round score starts the next round; tied round scores pass the start to the other player.</li>
         <li>The 52-card deck has two zeros, two 13s, and four of each number from 1 to 12. Each number keeps the same photo for the entire match.</li>
         <li>Private peeks are yours alone. Play pauses while a player is away; they can return in the original browser while their seat is saved.</li>
+        <li>Optional camera video is shared only after you turn it on. Microphones stay off, and the game does not record video. Hide video collapses your partner's thumbnail; Turn camera off stops sharing yours.</li>
         <li>There is one shared table and no spectators. After 15 minutes without a game action, it resets, even if both players are connected. Reconnecting does not restart this timer.</li>
       </ul>
     </details>
@@ -90,6 +109,13 @@
   <dialog id="confirm" class="dialog confirm-dialog" aria-labelledby="confirm-title">
     <h2 id="confirm-title"></h2><p id="confirm-copy"></p>
     <div class="confirm-actions"><button id="confirm-no" class="button secondary">Not yet</button><button id="confirm-yes" class="button primary">Yes</button></div>
+  </dialog>
+  <dialog id="camera-dialog" class="dialog camera-dialog" aria-labelledby="camera-title">
+    <button id="camera-close" type="button" class="close-dialog" aria-label="Close expanded video">X</button>
+    <h2 id="camera-title">Together at the table</h2>
+    <video id="camera-large" autoplay muted playsinline aria-label="Expanded partner video"></video>
+    <video id="camera-self" autoplay muted playsinline aria-label="Your camera preview" hidden></video>
+    <p>Video only. No microphone or recording. Close to return to your cards.</p>
   </dialog>
   <div id="celebration" class="celebration" aria-hidden="true"></div>
   <div class="table-announcements">

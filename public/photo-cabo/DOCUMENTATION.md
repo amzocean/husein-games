@@ -19,6 +19,7 @@ A guest leaving before the deal frees their chair. The host leaving, or either p
 - `lib/photoCabo/game.js`: authoritative, transport-independent game engine and player-specific views.
 - `lib/photoCabo/rooms.js`: single shared table, public availability, reconnect credentials, Socket.IO validation, cleanup, and private delivery.
 - `public/photo-cabo/index.html`, `style.css`, `app.js`: mobile-first lobby, photo cards, prompts, actions, results, original rules summary, and optional synthesized sounds.
+- `public/photo-cabo/camera.js`: optional video-only WebRTC, compact partner thumbnail, camera permission and track/connection cleanup.
 - `tools/photo-cabo.test.js`: dependency-free engine, room, result-UI, and tabletop-feedback tests. Run `npm run photo-cabo:test`.
 - `server.js`: attaches the `/photo-cabo` namespace. There are no changes to the older Ludo or Deal game engines.
 - `public/index.html`: game-room entry.
@@ -105,6 +106,31 @@ Only authorized visible faces trigger photo loads. Compressed-image blob URLs ar
 
 The Tiles photo API and photo-selection state are not used or changed.
 
+## Optional partner camera
+
+After the deal, **Turn camera on** explicitly requests the front camera. Camera is off on every page load and is never enabled by a remote request. Microphone capture is always disabled. Watching a partner does not require sharing your own camera. The game neither records nor stores video.
+
+The partner thumbnail sits beside their hand label, outside the playable cards, at 80 x 100 CSS pixels. It does not shrink either hand. **Hide video** collapses only the partner view; it does not switch off your camera. **Turn camera off** stops local capture immediately while allowing the partner's video to continue. Tap the thumbnail for an expanded dialog, with a small mirrored self-preview only while your own camera is on.
+
+WebRTC carries encrypted live video between the two browsers, directly when possible or through a configured TURN relay. The Cabo Socket.IO namespace relays only connection descriptions, ICE candidates and camera status to the current other seat. It never broadcasts them to the public table, includes them in game state, or stores them in round history. The signaling handler validates membership, current camera sessions, host-offer/guest-answer roles and bounded payloads; stale attempts and replaced tabs cannot signal as the current camera. Only the host offers, and the guest attaches its track to the offered video transceiver, avoiding simultaneous-offer collisions and a receive-only answer.
+
+Leaving, refreshing, switching the seat to another tab, losing a player connection, or an unsuccessful video connection stops capture and closes video peers. Turning camera back on is explicit. Cancelling an outstanding permission request also stops any stream that arrives late. Camera errors and permission denial never block card actions. Video traffic does not refresh the 15-minute game idle timer.
+
+### HTTPS and relay configuration
+
+Camera access requires HTTPS, except on localhost. An ordinary `http://192.168...` phone/LAN URL cannot request the camera; use an HTTPS deployment for the two-phone trial. Mobile browsers may suspend camera/video when backgrounded, and may require enabling site camera permission in browser settings after a denial.
+
+The default ICE list contains Google's public STUN service (`stun:stun.l.google.com:19302`). STUN discovers network connectivity; it does not carry the video. A successful direct connection is not guaranteed across mobile carriers, restrictive networks or some VPNs. For reliable cross-network play, configure a TURN provider before deployment with the **server environment variable** `PHOTO_CABO_ICE_SERVERS`, a JSON array, for example:
+
+```json
+[
+  { "urls": "stun:stun.example.com:3478" },
+  { "urls": ["turn:turn.example.com:3478", "turns:turn.example.com:5349"], "username": "<provider username>", "credential": "<provider credential>" }
+]
+```
+
+This replaces the default list. Use provider-issued, limited-scope browser TURN credentials, preferably short-lived, and rotate them as appropriate; never supply a provider administration key or commit credentials. Authenticated seated clients receive this configuration when joining video. Restart the Node server after changing it. `[]` allows host-only candidates for a controlled local test; it is not a cross-network configuration. No relay service or paid account is provisioned automatically.
+
 ## Hidden information and room protocol
 
 The server holds the deck, every card value, and all scoring. Each socket gets its own `game.view(seat)`; unknown `hands[].face` values are `null`. A deck draw and an active private reveal are returned only to their owner. Initial peeks stop appearing after that player confirms readiness. Full hands appear only at round end.
@@ -120,6 +146,7 @@ Client events (all acknowledge `{ok, error?}`):
 | `resume` | `code, token` | Reclaim an existing seat, replacing only its prior namespace connection |
 | `start` | empty object | Host starts after both players connect |
 | `action` | `id, roundId, turnNumber, action` | Validated player move |
+| `camera` | `type, session`, plus type-specific fields | Private video setup/status; requires both seated players connected in a started game |
 | `leave` | empty object | Leave a waiting guest seat, or close a running table |
 
 The public `table` event reports only availability (`empty`, `waiting`, `full`, or `playing`) and the host's name. It is sent on connection and whenever availability changes. Non-players receive no game state and cannot spectate, start a second table, or take an occupied/offline seat.
@@ -149,6 +176,8 @@ Cleanup runs every 30 seconds, and every new connection/request also checks expi
 Client result tests also cover explicit winners/ties, both card totals versus awarded points, final match winners, nonzero-score celebrations, once-only focus/scroll, reduced motion, and deferral until dialogs close.
 
 Tabletop tests cover public/private movement faces for both seats, actual source piles, lowest-numbered-slot placement independent of click order, stable positions and cleared spots, failed groups and unseen penalties, blind-swap endpoints, bounded move history, Cabo alerts/final-turn prompts, duplicate-state suppression, reconnect snapshots, reset/reduced-motion cancellation and rapid-update backlog compaction.
+
+Camera tests cover partner-only signaling, outsiders/replaced sockets, invalid and stale sessions, bounded descriptions/candidates, video-only explicit permission, early ICE candidates, guest video transmission, track release on off/cancel/disconnect/page exit, permission denial, unsupported origins, failed-peer retries and idle expiry. Isolated two-player Edge checks with synthetic cameras exercised actual bidirectional WebRTC, unchanged card widths and non-overlapping thumbnails at 320px/390px/1280px, opening peeks and normal turns while streaming, independent camera off/on, expansion/collapse, reconnect, simultaneous starts and complete cleanup on leaving. Synthetic local video does not verify physical phone cameras or TURN traversal across real networks.
 
 For changes that touch shared photo behavior, run the focused combined suite:
 ```powershell
