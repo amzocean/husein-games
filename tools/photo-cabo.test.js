@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { CaboGame, makeDeck } = require('../lib/photoCabo/game');
 const { attach } = require('../lib/photoCabo/rooms');
+const crypto = require('node:crypto');
 
 const photos = Array.from({ length: 20 }, (_, i) => `photo-${i + 1}.jpg`);
 const fresh = () => new CaboGame(['H', 'F'], photos, { random: max => max - 1 });
@@ -354,6 +355,133 @@ function fakeNamespace() {
   };
   return namespace;
 }
+
+test('waiting-room albums are private to the seats, become the actual game album, and rematches prepare photos before voting', t => {
+  const namespace = fakeNamespace();
+  const service = attach(namespace, { photos });
+  t.after(service.close);
+  const a = namespace.connect('a'), b = namespace.connect('b'), outsider = namespace.connect('c');
+  const host = a.request('create', { name: 'H' });
+  const waitingAlbum = a.state().album.slice();
+  assert.equal(new Set(waitingAlbum).size, 14);
+  assert.equal(a.state().game, null, 'preloading does not deal early');
+  assert.ok(outsider.messages.every(message => message.event === 'table'));
+  b.request('join', { name: 'F' });
+  assert.deepEqual(b.state().album, waitingAlbum);
+  a.request('start');
+  assert.deepEqual(a.state().game.album, waitingAlbum);
+  assert.deepEqual(b.state().game.album, waitingAlbum);
+  const game = service.rooms.get(host.code).game;
+  game.endRound('deck');
+  game.act(0, { type: 'next' }); game.act(1, { type: 'next' });
+  assert.deepEqual(game.view(0).album, waitingAlbum, 'ordinary rounds keep the same cached pictures');
+  game.scores = [200, 0];
+  game.endRound('deck');
+  assert.equal(game.phase, 'finished');
+  const upcoming = game.view(0).nextAlbum;
+  assert.equal(new Set(upcoming).size, 14);
+  assert.deepEqual(game.view(1).nextAlbum, upcoming);
+  assert.deepEqual(game.view(0).album, waitingAlbum, 'preparing a rematch does not replace the current album');
+  game.act(0, { type: 'next' });
+  assert.equal(game.phase, 'finished', 'preloading never bypasses mutual readiness');
+  game.act(1, { type: 'next' });
+  assert.deepEqual(game.view(0).album, upcoming);
+  assert.equal(game.view(0).nextAlbum.length, 0);
+});
+
+test('every production photo has a small content-versioned WebP card asset and both seats receive its optimized URL', t => {
+  const root = path.join(__dirname, '..', 'public');
+  const originals = JSON.parse(fs.readFileSync(path.join(root, 'tiles', 'photos', 'manifest.json'), 'utf8'));
+  const cards = JSON.parse(fs.readFileSync(path.join(root, 'photo-cabo', 'photos', 'manifest.json'), 'utf8'));
+  let originalBytes = 0, cardBytes = 0;
+  assert.deepEqual(Object.keys(cards).sort(), originals.slice().sort(), 'newly imported photos need card assets too');
+  for (const name of originals) {
+    const data = fs.readFileSync(path.join(root, 'photo-cabo', 'photos', cards[name]));
+    const hash = crypto.createHash('sha256').update(data).digest('hex').slice(0, 12);
+    assert.ok(cards[name].endsWith(`-${hash}.webp`), 'immutable URLs must change when image bytes change');
+    assert.equal(data.subarray(8, 12).toString(), 'WEBP');
+    originalBytes += fs.statSync(path.join(root, 'tiles', 'photos', name)).size;
+    cardBytes += data.length;
+  }
+  assert.ok(cardBytes < originalBytes / 20, 'card assets must not regress to full-size transfers');
+  assert.ok(fs.readFileSync(path.join(root, 'photo-cabo', 'index.html'), 'utf8').includes(cards['photo-62.jpg']),
+    'the welcome illustration must use the current small asset too');
+  const namespace = fakeNamespace(), service = attach(namespace);
+  t.after(service.close);
+  const a = namespace.connect('a'), b = namespace.connect('b');
+  a.request('create', { name: 'H' }); b.request('join', { name: 'F' });
+  assert.ok(a.state().album.every(url => url.startsWith('/photo-cabo/photos/') && url.endsWith('.webp')));
+  const album = a.state().album.slice();
+  a.request('start');
+  assert.deepEqual(a.state().game.album, album);
+  assert.ok(b.state().game.hands[0].every(slot => slot.face === null));
+});
+
+function photoCacheClient() {
+  const requests = [], revoked = [], decoded = [];
+  let blobId = 0;
+  class Image {
+    constructor() { this.isConnected = true; }
+    async decode() { decoded.push(this.src); }
+  }
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'photo-cabo', 'photo-cache.js'), 'utf8')
+    .replace('export function', 'function');
+  const cache = vm.runInNewContext(`${source}\ncreatePhotoCache();`, {
+    Image, AbortController,
+    URL: { createObjectURL: () => `blob:${++blobId}`, revokeObjectURL: url => revoked.push(url) },
+    fetch(url, options) {
+      return new Promise((resolve, reject) => {
+        requests.push({ url, options,
+          finish: () => resolve({ ok: true, blob: async () => ({}) }),
+          fail: () => reject(new Error('Offline')),
+        });
+        options.signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true });
+      });
+    },
+  });
+  return { cache, requests, revoked, decoded, flush: () => new Promise(resolve => setImmediate(resolve)) };
+}
+
+test('album preloading is bounded, prioritizes visible cards, decodes once and attaches warm photos synchronously', async () => {
+  const { cache, requests, decoded, flush } = photoCacheClient();
+  cache.retain(['a', 'b', 'c', 'd']);
+  assert.deepEqual(requests.map(request => request.url), ['a', 'b']);
+  const visible = cache.image('d');
+  assert.deepEqual(requests.map(request => request.url), ['a', 'b', 'd'], 'visible cards bypass queued background work');
+  assert.equal(cache.image('d').src, undefined);
+  requests[2].finish(); await flush();
+  assert.equal(visible.src, 'blob:1');
+  assert.equal(cache.image('d').src, 'blob:1', 'no promise/microtask blank on an already-warm card');
+  assert.equal(decoded.length, 1);
+  requests[0].finish(); await flush();
+  assert.deepEqual(requests.map(request => request.url), ['a', 'b', 'd', 'c']);
+  cache.retain(['a', 'b', 'c', 'd']);
+  assert.equal(requests.length, 4, 'repeated round states do not redownload the album');
+  assert.ok(requests.every(request => request.options.cache === 'force-cache'));
+  cache.retain([]);
+});
+
+test('album changes retain shared photos, abort obsolete loads, revoke blobs and let failed visible photos retry', async () => {
+  const { cache, requests, revoked, flush } = photoCacheClient();
+  cache.retain(['a', 'b', 'c']);
+  requests[0].finish(); await flush();
+  cache.retain(['a', 'new']);
+  await flush();
+  assert.equal(requests[1].options.signal.aborted, true);
+  assert.equal(requests.find(request => request.url === 'c').options.signal.aborted, true);
+  assert.equal(cache.image('a').src, 'blob:1');
+  assert.deepEqual(revoked, [], 'shared photos stay decoded across rematches');
+  const pending = requests.find(request => request.url === 'new');
+  pending.fail(); await flush();
+  cache.image('new');
+  const retry = requests.at(-1);
+  assert.equal(retry.url, 'new');
+  assert.notEqual(retry, pending);
+  retry.finish(); await flush();
+  cache.retain([]);
+  await flush();
+  assert.deepEqual(revoked.sort(), ['blob:1', 'blob:2']);
+});
 
 test('one discoverable table supports code-free joining, rejects extra games/spectators, and keeps moves private', t => {
   const namespace = fakeNamespace();
@@ -773,6 +901,7 @@ function resultClient(reducedMotion = false, tableUI = false) {
     });`, {
     document, window: { io: () => socket },
     createCamera: () => ({ update() {}, stop() {} }),
+    createPhotoCache: () => ({ retain() {}, image: () => node('img') }),
     localStorage: { getItem() { return null; } },
     history: { replaceState() {} }, location: { pathname: '/photo-cabo/' },
     matchMedia: () => media,

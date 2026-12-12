@@ -1,4 +1,5 @@
 import { createCamera } from './camera.js';
+import { createPhotoCache } from './photo-cache.js';
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'photo-cabo-seat';
@@ -28,7 +29,7 @@ let moveNoticeTimer = null;
 let nextMotionAt = 0;
 const motionTimers = new Set();
 const flyingCards = new Set();
-const photoSources = new Map();
+const photos = createPhotoCache();
 
 function readSaved() {
   try {
@@ -123,47 +124,6 @@ function celebrate() {
   setTimeout(() => $('celebration').replaceChildren(), 3100);
 }
 
-function retainPhotos(urls) {
-  const keep = new Set(urls);
-  for (const [url, entry] of photoSources) {
-    if (keep.has(url)) continue;
-    entry.controller.abort();
-    if (entry.source) URL.revokeObjectURL(entry.source);
-    photoSources.delete(url);
-  }
-}
-
-function cardPhoto(url) {
-  const image = element('img');
-  image.alt = '';
-  image.decoding = 'async';
-  let entry = photoSources.get(url);
-  if (!entry) {
-    entry = { controller: new AbortController(), source: null };
-    entry.promise = fetch(url, { cache: 'force-cache', signal: entry.controller.signal })
-      .then(response => {
-        if (!response.ok) throw new Error('Photo unavailable');
-        return response.blob();
-      })
-      .then(blob => {
-        if (entry.controller.signal.aborted) throw new Error('Photo cancelled');
-        entry.source = URL.createObjectURL(blob);
-        return entry.source;
-      })
-      .catch(error => {
-        if (photoSources.get(url) === entry) photoSources.delete(url);
-        throw error;
-      });
-    photoSources.set(url, entry);
-  }
-  entry.promise.then(source => {
-    if (image.isConnected) image.src = source;
-  }).catch(() => {
-    if (image.isConnected && !entry.controller.signal.aborted) image.src = url;
-  });
-  return image;
-}
-
 function card(face, options = {}) {
   const node = element('button', undefined, `card ${face ? 'face' : 'back'}`);
   node.type = 'button';
@@ -173,7 +133,7 @@ function card(face, options = {}) {
     : 'Face-down card';
   node.setAttribute('aria-label', options.label || label);
   if (face) {
-    node.append(cardPhoto(state.game.album[face.value]));
+    node.append(photos.image(state.game.album[face.value]));
     node.append(element('b', String(face.value), 'number'), element('b', String(face.value), 'number bottom'));
     if (face.ability) node.append(element('span', face.ability.toUpperCase(), 'ability'));
   } else {
@@ -778,7 +738,7 @@ function resetSeat() {
   confirmAction = null;
   saveSeat(null);
   state = null;
-  retainPhotos([]);
+  photos.retain([]);
   history.replaceState(null, '', location.pathname);
   render();
 }
@@ -850,7 +810,7 @@ socket.on('state', next => {
   const key = game ? `${game.roundId}-${game.turnNumber}-${game.phase}-${game.power}` : '';
   if (key !== selectionKey) { selected = new Set(); swapOwn = swapOther = null; selectionKey = key; }
   state = next;
-  retainPhotos(game?.album || []);
+  photos.retain([...(game?.album || next.album || []), ...(game?.nextAlbum || [])]);
   render();
   presentTableFeedback(moves, layout);
   const resultKey = game?.result ? `${game.roundId}-${game.phase}` : '';
@@ -866,7 +826,7 @@ socket.on('room-closed', payload => { resetSeat(); notice(payload.message); });
 socket.on('session-replaced', payload => {
   camera.stop(false);
   clearTableFeedback();
-  session = null; state = null; retainPhotos([]); connected = false;
+  session = null; state = null; photos.retain([]); connected = false;
   socket.disconnect(); render();
   notice(`${payload.message} Refresh this page if you want to bring it back here.`);
 });

@@ -19,6 +19,12 @@ app.use((req, res, next) => {
 });
 
 // Serve static files (landing page, tiles, valentines, ludo)
+app.use('/photo-cabo/photos', express.static(path.join(__dirname, 'public', 'photo-cabo', 'photos'), {
+  maxAge: '1y', immutable: true,
+  setHeaders(res, filename) {
+    if (path.extname(filename) !== '.webp') res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ============================================================

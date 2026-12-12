@@ -20,11 +20,14 @@ A guest leaving before the deal frees their chair. The host leaving, or either p
 - `lib/photoCabo/rooms.js`: single shared table, public availability, reconnect credentials, Socket.IO validation, cleanup, and private delivery.
 - `public/photo-cabo/index.html`, `style.css`, `app.js`: mobile-first lobby, photo cards, prompts, actions, results, original rules summary, and optional synthesized sounds.
 - `public/photo-cabo/camera.js`: optional video-only WebRTC, compact partner thumbnail, camera permission and track/connection cleanup.
+- `public/photo-cabo/photo-cache.js`: bounded background fetch/decode, immediate warm image attachment, visible-card priority and album resource cleanup.
+- `public/photo-cabo/photos/`: generated, content-versioned 360 x 504 WebP card assets and their source-name manifest.
+- `tools/generate-cabo-photos.py`: regenerate card assets locally using Pillow when adding or changing source photos.
 - `tools/photo-cabo.test.js`: dependency-free engine, room, result-UI, and tabletop-feedback tests. Run `npm run photo-cabo:test`.
 - `server.js`: attaches the `/photo-cabo` namespace. There are no changes to the older Ludo or Deal game engines.
 - `public/index.html`: game-room entry.
 
-The server must be restarted after backend changes. Like the other multiplayer games, the table exists only in this Node process; a Render restart loses it. Static client assets use the existing Express static server and Socket.IO browser bundle; no new dependencies, build step, external fonts, AI image generation, or image duplication are required.
+The server must be restarted after backend changes. Like the other multiplayer games, the table exists only in this Node process; a Render restart loses it. Static client assets use the existing Express static server and Socket.IO browser bundle. No new runtime dependencies, deployment build step, external fonts or AI image generation are required. Cabo uses committed lightweight derivatives of the existing photos rather than fetching their full-resolution originals.
 
 ## Rules implemented
 
@@ -96,13 +99,19 @@ Each result scrolls into view and its heading receives keyboard/screen-reader fo
 
 ## Photo design and performance
 
-At match creation, 14 distinct existing manifest-listed photos are randomly assigned to values 0–13. Each value keeps its photo throughout that match, including repeated cards in the deck. This gives pictures the same recognition/memory role as repeated numbered illustrations without assigning personal meaning, quality, or preference to a number.
+When the first player creates the waiting table, 14 distinct existing manifest-listed photos are randomly assigned to values 0–13. Only seated players receive this prepared album, so their browsers can fetch and decode it while waiting. Starting the game uses that exact album rather than choosing another set. Each value keeps its photo throughout that match, including repeated cards in the deck. This gives pictures the same recognition/memory role as repeated numbered illustrations without assigning personal meaning, quality, or preference to a number.
 
-Both players see the same mapping: every 7, for example, uses the same photo. New rounds keep it unchanged so the pictures can be learned. A new match or mutually agreed rematch randomizes the selection and assignments again; photos may overlap with a previous match, and a completely disjoint album is not guaranteed.
+Both players see the same mapping: every 7, for example, uses the same photo. New rounds keep it unchanged and reuse the already-decoded pictures. When a match finishes, the next fresh album is prepared and preloaded in the background on the results screen. Both players must still agree to the rematch before that album replaces the current one and scores reset. Photos may overlap with a previous match, and a completely disjoint album is not guaranteed.
 
 Faces use edge-to-edge photos, a quiet dark contrast gradient, large opposing corner numbers, and small power labels. Hidden backs are identical rose/cream patterns with an H/F heart; they contain no photo, value-specific style, or revealing accessible label. The table uses soft blush, sage, and lilac, plain-language next-step prompts, visible selection states, a confirmation before calling Cabo, gentle optional audio, and reduced-motion-aware celebrations.
 
-Only authorized visible faces trigger photo loads. Compressed-image blob URLs are shared by URL and backed by `fetch(..., {cache: 'force-cache'})`; re-rendering a turn does not repeat large photo downloads. New albums retain intersecting photos, abort obsolete loads, and revoke unused blob URLs. Photos are decoded only when shown. An unavailable photo never hides the card's number or prevents play.
+Cards and the welcome illustration use Cabo-only 360 x 504 WebP copies, with centered cropping equivalent to the card's existing `object-fit: cover`. Full-resolution originals, the Tiles manifest and photo rotation remain untouched. The initial 91 assets total 2,851,208 bytes versus 229,879,248 original bytes (98.8% smaller), averaging 30.6 KB each. They preserve EXIF orientation and color profiles but omit EXIF metadata. Content-hashed filenames receive `Cache-Control: public, max-age=31536000, immutable`; the derivative manifest revalidates.
+
+The public album mapping is intentionally shared between the seats; preloading its 14 images does **not** reveal which hidden slots contain which values. Hidden cards remain identical backs and receive no photo URLs in their slot data. At most two background photo fetch/decode operations run together. A newly visible face can bypass queued background work. Compressed blob URLs and decoded image references are retained across rerenders and rounds; warm images receive their `src` synchronously instead of waiting for another promise callback. Shared photos survive a rematch, obsolete requests are aborted, and unused blob URLs/decoded references are released. Failed background requests do not block other photos; a visible card can retry a failure. Loading never disables dealing or card actions, and an unavailable photo never hides the number or prevents play.
+
+After adding photos to the Tiles manifest, run `python tools\generate-cabo-photos.py` locally with Pillow installed and commit the generated WebPs and Cabo photo manifest. The Node deployment serves these files directly; it does not need Pillow. If the generated `photo-62` asset changes, update the welcome illustration's hashed filename too. Existing originals are never rewritten by this command. Photos not yet represented in the derivative manifest fall back to their original URL; the regression test requires every production photo to have a derivative so this fallback is not the normal deployed path.
+
+**December 11, 2026 verification:** all 91 derivatives decode at 360 x 504, all 52 combined Cabo/Tiles tests pass, and isolated Edge tests at 1 Mbps/100 ms latency warmed both waiting-room albums in about 3.8 seconds. The first photo appeared 64 ms after tapping a warm card; the first rematch reveal took 61 ms, with no additional fetches at the deal, round transition or rematch reveal. As an illustrative cold original, `photo-105.jpg` required 16.8 seconds to download/decode at the same throttle (1.95 MB, versus its 25.2 KB derivative). These are local emulated-network measurements, not guaranteed device timings. Full two-player video/gameplay checks also passed after the photo changes.
 
 The Tiles photo API and photo-selection state are not used or changed.
 
@@ -151,6 +160,8 @@ Client events (all acknowledge `{ok, error?}`):
 
 The public `table` event reports only availability (`empty`, `waiting`, `full`, or `playing`) and the host's name. It is sent on connection and whenever availability changes. Non-players receive no game state and cannot spectate, start a second table, or take an occupied/offline seat.
 
+Private `state.album` contains the prepared waiting-room image URLs before dealing. During play, `state.game.album` holds the current mapping; `state.game.nextAlbum` contains the prepared rematch mapping only after the match finishes. These fields contain no card positions or hidden values. They are never included in public `table` messages.
+
 Other server events: private `state`, `room-closed`, and `session-replaced`. Reconnect tokens are cryptographically random and appear only in the owning request acknowledgement, never broadcasts, URLs, logs, or another player's state. An internal table identifier (`code`) remains in saved reconnect credentials for compatibility with existing seats, but it is never entered, displayed, or needed to join. Credentials are saved locally for reload/reconnect. Duplicate action IDs are ignored; old round/turn contexts are rejected. The socket's assigned seat, never a submitted seat field, controls authorization.
 
 Play pauses while a player is offline. Their seat is reserved for up to 15 minutes, subject to the idle reset below. A second tab reclaiming a seat disconnects only that old Photo Cabo namespace, not unrelated games. Requests have a per-socket event-rate limit.
@@ -178,6 +189,8 @@ Client result tests also cover explicit winners/ties, both card totals versus aw
 Tabletop tests cover public/private movement faces for both seats, actual source piles, lowest-numbered-slot placement independent of click order, stable positions and cleared spots, failed groups and unseen penalties, blind-swap endpoints, bounded move history, Cabo alerts/final-turn prompts, duplicate-state suppression, reconnect snapshots, reset/reduced-motion cancellation and rapid-update backlog compaction.
 
 Camera tests cover partner-only signaling, outsiders/replaced sockets, invalid and stale sessions, bounded descriptions/candidates, video-only explicit permission, early ICE candidates, guest video transmission, track release on off/cancel/disconnect/page exit, permission denial, unsupported origins, failed-peer retries and idle expiry. Isolated two-player Edge checks with synthetic cameras exercised actual bidirectional WebRTC, unchanged card widths and non-overlapping thumbnails at 320px/390px/1280px, opening peeks and normal turns while streaming, independent camera off/on, expansion/collapse, reconnect, simultaneous starts and complete cleanup on leaving. Synthetic local video does not verify physical phone cameras or TURN traversal across real networks.
+
+Photo-loading tests cover waiting-room album reuse/privacy, stable round albums, pre-vote rematch preparation, complete derivative coverage and content hashes, large transfer-size regressions, two background jobs, immediate visible-card priority, decoded/blob reuse, failure retry, obsolete request cancellation and resource cleanup.
 
 For changes that touch shared photo behavior, run the focused combined suite:
 ```powershell
