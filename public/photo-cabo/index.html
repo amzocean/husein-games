@@ -90,8 +90,8 @@
     <div class="rule-step"><b>3</b><div><h3>Feeling confident? Call Cabo.</h3><p>Call before drawing. Your partner gets one last turn, then you both reveal. If your hand is lowest or tied lowest, you score zero. Otherwise you score your hand plus a 10-point penalty.</p></div></div>
     <details><summary>The little details</summary>
       <ul class="rule-details">
-        <li>Lowest total wins. The match ends when someone's total goes above 100. Tied totals use the last round's points; a remaining tie is shared.</li>
-        <li>Exactly 100 drops to 50, once per player per match.</li>
+        <li>The table creator chooses 100 points, 50 points, 5 or 10 rounds, or no limit before dealing. Lowest cumulative score wins. Point matches end above the chosen limit; fixed-round matches finish after the chosen number of rounds. No limit keeps going until someone leaves.</li>
+        <li>Only the 100-point format resets exactly 100 to 50, once per player per match. Other formats have no score resets. Tied final totals use the last round's points; a remaining tie is shared.</li>
         <li>A successful group exchange puts the new card in the lowest-numbered selected slot. The other selected spots become empty; surviving cards keep their slot numbers. If they do not all match, keep them face up and add your drawn card after your highest-numbered occupied slot. Trying three or more also adds one unseen penalty card, if available.</li>
         <li>A card taken from the discard must enter your hand face up. Its power cannot be activated. Other face-up cards stay face up, even if swapped.</li>
         <li>Two 12s and two 13s, and nothing else, make a Moonshot: you score zero and your partner scores 50.</li>
@@ -118,6 +118,7 @@
     <p>Video only. No microphone or recording. Close to return to your cards.</p>
   </dialog>
   <div id="celebration" class="celebration" aria-hidden="true"></div>
+  <div id="romantic-result" class="romantic-result" role="status" aria-live="polite" aria-atomic="true" hidden></div>
   <div class="table-announcements">
     <div id="cabo-announcement" class="cabo-announcement" role="alert" aria-atomic="true" hidden></div>
     <div id="move-announcement" class="move-announcement" aria-hidden="true" hidden></div>

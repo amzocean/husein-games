@@ -312,6 +312,69 @@ test('both players must agree to a new round or rematch; the album stays stable 
   assert.deepEqual(game.scores, [0, 0]);
 });
 
+test('50-point matches finish only above 50 and never apply the 100-point reset', () => {
+  const game = new CaboGame(['H', 'F'], photos, { matchMode: 'points-50' });
+  hand(game, 0, [1]); hand(game, 1, [1]);
+  game.scores = [49, 39];
+  game.endRound('deck');
+  assert.equal(game.phase, 'round-end');
+  assert.deepEqual(game.scores, [50, 40]);
+  game.act(0, { type: 'next' }); game.act(1, { type: 'next' });
+  hand(game, 0, [1]); hand(game, 1, [1]);
+  game.endRound('deck');
+  assert.equal(game.phase, 'finished');
+  assert.deepEqual(game.winners, [1]);
+  assert.equal(game.view(0).match.pointLimit, 50);
+  const noReset = new CaboGame(['H', 'F'], photos, { matchMode: 'points-50' });
+  hand(noReset, 0, [1]); hand(noReset, 1, [0]);
+  noReset.scores = [99, 2];
+  noReset.endRound('deck');
+  assert.deepEqual(noReset.scores, [100, 2]);
+  assert.deepEqual(noReset.result.reset, [false, false]);
+});
+
+test('fixed-round matches ignore point caps, count exactly 5/10 rounds and retain their format on rematch', () => {
+  for (const limit of [5, 10]) {
+    const game = new CaboGame(['H', 'F'], photos, { matchMode: `rounds-${limit}` });
+    game.scores = [99, 99];
+    for (let round = 1; round <= limit; round++) {
+      hand(game, 0, [1]); hand(game, 1, [2]);
+      game.endRound('deck');
+      assert.equal(game.round, round);
+      assert.equal(game.view(0).match.roundLimit, limit);
+      assert.equal(game.phase, round === limit ? 'finished' : 'round-end');
+      assert.deepEqual(game.result.reset, [false, false]);
+      assert.deepEqual(game.scores, [99 + round, 99 + round * 2]);
+      assert.equal(game.view(0).nextAlbum.length, round === limit ? 14 : 0);
+      if (round === limit) assert.deepEqual(game.winners, [0]);
+      game.act(0, { type: 'next' });
+      assert.equal(game.phase, round === limit ? 'finished' : 'round-end', 'mutual readiness still applies');
+      game.act(1, { type: 'next' });
+    }
+    assert.equal(game.round, 1);
+    assert.deepEqual(game.scores, [0, 0]);
+    assert.equal(game.matchMode, `rounds-${limit}`);
+  }
+});
+
+test('unlimited matches keep accumulating scores beyond 100 without resets or an automatic finish', () => {
+  const game = new CaboGame(['H', 'F'], photos, { matchMode: 'unlimited' });
+  game.scores = [99, 100];
+  for (let round = 1; round <= 12; round++) {
+    hand(game, 0, [1]); hand(game, 1, [2]);
+    game.endRound('deck');
+    assert.equal(game.phase, 'round-end');
+    assert.deepEqual(game.scores, [99 + round, 100 + 2 * round]);
+    assert.deepEqual(game.result.reset, [false, false]);
+    assert.deepEqual(game.winners, []);
+    assert.equal(game.nextAlbum, null);
+    game.act(0, { type: 'next' }); game.act(1, { type: 'next' });
+  }
+  for (const mode of ['unknown', '__proto__', 'constructor', 50, {}]) {
+    assert.throws(() => new CaboGame(['H', 'F'], photos, { matchMode: mode }), /valid match type/);
+  }
+});
+
 test('invalid actions cannot mutate the table or expose deck contents', () => {
   const game = ready(fresh());
   let snapshot = JSON.stringify(game);
@@ -355,6 +418,39 @@ function fakeNamespace() {
   };
   return namespace;
 }
+
+test('only the creator can configure a waiting match; selection syncs, survives reconnect and is locked after dealing', t => {
+  let time = 0;
+  const namespace = fakeNamespace();
+  const service = attach(namespace, { photos, now: () => time });
+  t.after(service.close);
+  const a = namespace.connect('a'), b = namespace.connect('b'), outsider = namespace.connect('outside');
+  const host = a.request('create', { name: 'H' });
+  assert.equal(a.state().room.matchMode, 'points-100');
+  time = 100;
+  assert.equal(a.request('configure', { matchMode: 'rounds-5' }).ok, true, 'host can choose before the guest arrives');
+  assert.equal(service.rooms.get(host.code).lastActivity, time);
+  b.request('join', { name: 'F' });
+  assert.equal(b.state().room.matchMode, 'rounds-5');
+  assert.equal(a.request('configure', { matchMode: 'points-50' }).ok, true);
+  assert.equal(b.state().room.matchMode, 'points-50');
+  time = 200;
+  assert.equal(b.request('configure', { matchMode: 'unlimited' }).ok, false);
+  assert.equal(outsider.request('configure', { matchMode: 'unlimited' }).ok, false);
+  assert.equal(a.request('configure', { matchMode: 'constructor' }).ok, false);
+  assert.equal(a.request('configure', { matchMode: 'points-50' }).ok, true);
+  assert.equal(service.rooms.get(host.code).lastActivity, 100, 'invalid or unchanged selections cannot extend the idle timer');
+  assert.equal(a.state().room.matchMode, 'points-50');
+  a.disconnect();
+  const replacement = namespace.connect('replacement');
+  assert.equal(replacement.request('resume', host).ok, true);
+  assert.equal(replacement.state().room.matchMode, 'points-50');
+  assert.equal(replacement.request('start', { matchMode: 'unlimited' }).ok, true);
+  assert.equal(replacement.state().game.match.mode, 'points-50', 'start cannot replace the server-confirmed selection');
+  assert.equal(b.state().game.match.mode, 'points-50');
+  assert.equal(replacement.request('configure', { matchMode: 'unlimited' }).ok, false);
+  assert.ok(outsider.messages.every(message => message.event === 'table'));
+});
 
 test('waiting-room albums are private to the seats, become the actual game album, and rematches prepare photos before voting', t => {
   const namespace = fakeNamespace();
@@ -887,7 +983,7 @@ function resultClient(reducedMotion = false, tableUI = false) {
     .replace(/^import .+;$/gm, '');
   const client = vm.runInNewContext(`${source}
     let wins = 0;
-    ${tableUI ? '' : 'render = () => renderResults();'}
+    ${tableUI ? '' : 'render = () => { if (state?.game) renderResults(); };'}
     celebrate = () => { wins++; };
     playTone = () => {};
     connected = true;
@@ -897,6 +993,7 @@ function resultClient(reducedMotion = false, tableUI = false) {
       celebrations() { return wins; },
       select(owner, id) { chooseCard(owner, id); },
       reset() { resetSeat(); },
+      disconnect() { socketHandlers.disconnect(); },
       queuedMoves() { return motionTimers.size; }
     });`, {
     document, window: { io: () => socket },
@@ -1005,6 +1102,86 @@ test('new results focus and scroll once, celebrate nonzero wins, respect reduced
     assert.equal(modal.scrolls.length, 1);
     assert.equal(modal.document.activeElement.id, 'results-title');
   }
+});
+
+test('only Husein and Fatema get the same romantic result on both screens, regardless of case or seat order', () => {
+  for (const names of [['hUsEiN', 'FATEMA'], ['fatema', 'HUSEIN']]) {
+    for (const you of [0, 1]) {
+      for (const won of [false, true]) {
+        const client = resultClient(), view = resultView(you);
+        view.room.players.forEach((player, seat) => { player.name = names[seat]; });
+        const fatema = names.findIndex(name => name.toLowerCase() === 'fatema');
+        view.game.result.points = [10, 10];
+        view.game.result.points[won ? 1 - fatema : fatema] = 20;
+        client.receive(view); client.flush();
+        const overlay = client.nodes.get('romantic-result');
+        assert.equal(overlay.hidden, false);
+        assert.equal(overlay.textContent, won ? '\uD83D\uDE0D \uD83D\uDE0D \uD83D\uDE0D' : '\uD83D\uDE18Sorry baby');
+        client.tick(3000);
+        client.receive({ ...view, game: { ...view.game, nextReady: [true, false] } }); client.flush();
+        client.tick(1500);
+        assert.equal(overlay.hidden, true, 'readiness updates must not replay or extend the overlay');
+      }
+    }
+  }
+  for (const names of [['Husein', 'Someone'], ['Someone', 'Fatema'], ['Husein Jr', 'Fatema'], ['Husein', 'Fatema!']]) {
+    const client = resultClient(), view = resultView();
+    view.room.players.forEach((player, seat) => { player.name = names[seat]; });
+    client.receive(view); client.flush();
+    assert.equal(client.nodes.get('romantic-result').hidden, true);
+  }
+});
+
+test('equal hand totals give the successful Cabo caller the winning romantic reaction, not a tie', () => {
+  for (const caller of [0, 1]) {
+    const game = ready(fresh());
+    game.names = ['Husein', 'Fatema'];
+    game.turn = caller;
+    hand(game, 0, [3, 7]); hand(game, 1, [4, 6]);
+    game.act(caller, { type: 'cabo' });
+    draw(game, 5);
+    game.act(1 - caller, { type: 'discard' });
+    assert.deepEqual(game.result.sums, [10, 10]);
+    assert.equal(game.result.points[caller], 0);
+    assert.equal(game.result.points[1 - caller], 10);
+    for (const you of [0, 1]) {
+      const client = resultClient();
+      client.receive(tableView(game, you)); client.flush();
+      assert.match(client.nodes.get('results-title').textContent, new RegExp(`${game.names[caller]} wins the round`));
+      assert.match(client.nodes.get('romantic-result').textContent, caller === 1 ? /\uD83D\uDE0D/ : /Sorry baby/);
+    }
+  }
+});
+
+test('romantic results keep ties neutral, follow the final match winner, defer for dialogs and clear on a new round or reset', () => {
+  const tied = resultClient(), tieView = resultView();
+  tieView.game.result.points = [4, 4];
+  tied.receive(tieView); tied.flush();
+  assert.equal(tied.nodes.get('romantic-result').hidden, true);
+  const final = resultClient(true), finalView = resultView();
+  finalView.game.phase = 'finished';
+  finalView.game.winners = [1];
+  finalView.game.result.points = [0, 20];
+  final.receive(finalView); final.flush();
+  assert.equal(final.nodes.get('romantic-result').textContent, '\uD83D\uDE0D \uD83D\uDE0D \uD83D\uDE0D');
+  final.receive({ ...finalView, game: { ...finalView.game, roundId: 'new-round', result: null } }); final.flush();
+  assert.equal(final.nodes.get('romantic-result').hidden, true);
+  const modal = resultClient(), view = resultView();
+  let onClose;
+  modal.document.modal = { addEventListener(event, callback) { if (event === 'close') onClose = callback; } };
+  modal.receive(view); modal.flush();
+  assert.equal(modal.nodes.get('romantic-result').hidden, true);
+  modal.document.modal = false;
+  onClose(); modal.flush();
+  assert.equal(modal.nodes.get('romantic-result').hidden, false);
+  modal.reset();
+  assert.equal(modal.nodes.get('romantic-result').hidden, true);
+  modal.tick(4500);
+  assert.equal(modal.nodes.get('romantic-result').hidden, true);
+  const disconnected = resultClient();
+  disconnected.receive(resultView());
+  disconnected.disconnect(); disconnected.flush();
+  assert.equal(disconnected.nodes.get('romantic-result').hidden, true, 'a pending presentation cannot show after disconnect');
 });
 
 function tableView(game, you) {

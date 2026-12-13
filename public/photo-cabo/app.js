@@ -18,6 +18,8 @@ let selected = new Set();
 let swapOwn = null;
 let swapOther = null;
 let announcedResult = '';
+let romanticResult = '';
+let romanticTimer = null;
 let confirmAction = null;
 let feedbackRound = '';
 let seenMove = 0;
@@ -583,6 +585,34 @@ function resultWinners(game) {
   return [0, 1].filter(seat => game.result.points[seat] === lowest);
 }
 
+function hideRomanticResult() {
+  clearTimeout(romanticTimer);
+  romanticTimer = null;
+  $('romantic-result').hidden = true;
+  $('romantic-result').replaceChildren();
+}
+
+function presentRomanticResult(game) {
+  if (!connected) return;
+  const names = state.room.players.map(player => player.name.trim().toLowerCase());
+  if (!names.includes('husein') || !names.includes('fatema')) return;
+  const winners = resultWinners(game);
+  const key = `${game.roundId}-${game.phase}`;
+  if (winners.length !== 1 || romanticResult === key) return;
+  romanticResult = key;
+  hideRomanticResult();
+  const won = winners[0] === names.indexOf('fatema');
+  const emoji = element('span', won ? '\uD83D\uDE0D \uD83D\uDE0D \uD83D\uDE0D' : '\uD83D\uDE18', 'romantic-emoji');
+  if (won) {
+    emoji.setAttribute('role', 'img');
+    emoji.setAttribute('aria-label', 'Heart eyes');
+  } else emoji.setAttribute('aria-hidden', 'true');
+  $('romantic-result').append(emoji);
+  if (!won) $('romantic-result').append(element('strong', 'Sorry baby'));
+  $('romantic-result').hidden = false;
+  romanticTimer = setTimeout(hideRomanticResult, 4500);
+}
+
 function presentResult(game) {
   requestAnimationFrame(() => {
     if (state?.game?.roundId !== game.roundId || !state.game.result) return;
@@ -593,6 +623,7 @@ function presentResult(game) {
     }
     $('results').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
     $('results-title').focus({ preventScroll: true });
+    presentRomanticResult(game);
   });
 }
 
@@ -613,6 +644,7 @@ function renderResults() {
   heading.tabIndex = -1;
   container.append(mark, element('p', finished ? 'The final result' : `Round ${game.round} complete`, 'eyebrow'),
     heading, element('p', game.event));
+  if (game.match) container.append(element('p', game.match.label, 'match-label'));
   const scores = element('div', undefined, 'round-score');
   for (const seat of [me, 1 - me]) {
     const box = element('div');
@@ -645,7 +677,9 @@ function renderResults() {
   const waiting = game.nextReady[me];
   container.append(button(waiting ? 'Ready \u2665 Waiting for your partner...' : game.phase === 'finished' ? 'Another little match?' : 'Ready for our next round?',
     () => act({ type: 'next' }), 'primary', !available() || waiting, 'next'));
-  container.append(element('p', finished ? 'A rematch chooses a fresh photo album and resets both scores.' : 'Both hands are revealed below. Ready when you are.'), history);
+  container.append(element('p', finished
+    ? `A rematch keeps ${game.match?.label || 'the same format'}, chooses a fresh photo album and resets both scores.`
+    : 'Both hands are revealed below. Ready when you are.'), history);
 }
 
 function renderLobby() {
@@ -663,6 +697,33 @@ function renderLobby() {
     seats.append(box);
   });
   container.append(seats, element('p', 'Four cards each. Two private peeks. Plenty of friendly mischief.'));
+  const match = room.matchOptions?.find(option => option.mode === room.matchMode);
+  if (match) {
+    const setup = element('div', undefined, 'match-setup');
+    if (room.host) {
+      const label = element('label', 'Choose our match');
+      label.htmlFor = 'match-mode';
+      const select = element('select');
+      select.id = 'match-mode';
+      select.dataset.focus = 'match-mode';
+      select.setAttribute('aria-describedby', 'match-description');
+      select.disabled = busy || !connected;
+      for (const option of room.matchOptions) {
+        const choice = element('option', option.label);
+        choice.value = option.mode;
+        select.append(choice);
+      }
+      select.value = room.matchMode;
+      select.addEventListener('change', () => {
+        void run(() => request('configure', { matchMode: select.value }));
+      });
+      setup.append(label, select);
+    } else setup.append(element('strong', `Our match: ${match.label}`));
+    const description = element('p', match.description);
+    description.id = 'match-description';
+    setup.append(description);
+    container.append(setup);
+  }
   if (room.host) container.append(button('Deal our little memories', () => run(() => request('start')), 'primary',
     !available(), 'start'));
   else container.append(element('p', 'Your host will deal when you are both here.'));
@@ -697,7 +758,9 @@ function render() {
   if (state && !state.game) renderLobby();
   if (state?.game) {
     const { game, room } = state, me = room.you;
-    $('game-meta').replaceChildren(element('span', `Round ${game.round} \u00b7 lowest total wins`));
+    const progress = game.match?.roundLimit ? `${game.round}/${game.match.roundLimit}` : String(game.round);
+    $('game-meta').replaceChildren(element('span',
+      `Round ${progress} \u00b7 ${game.match?.label || 'lowest total wins'}`));
     if (game.caller !== null && !game.result) $('game-meta').append(element('span', 'Last turn!', 'final-turn'));
     $('scores').replaceChildren();
     for (const seat of [me, 1 - me]) {
@@ -732,6 +795,8 @@ function leave() {
 }
 
 function resetSeat() {
+  hideRomanticResult();
+  romanticResult = '';
   camera.stop();
   clearTableFeedback();
   $('confirm').close();
@@ -790,6 +855,7 @@ socket.on('connect', () => {
   if (session) void run(resume);
 });
 socket.on('disconnect', () => {
+  hideRomanticResult();
   clearTableMotion();
   operationId++;
   busy = false;
@@ -807,6 +873,7 @@ socket.on('state', next => {
   const layout = tableLayout();
   const moves = prepareTableFeedback(next);
   const game = next.game;
+  if (!game?.result || game.roundId !== state?.game?.roundId) hideRomanticResult();
   const key = game ? `${game.roundId}-${game.turnNumber}-${game.phase}-${game.power}` : '';
   if (key !== selectionKey) { selected = new Set(); swapOwn = swapOther = null; selectionKey = key; }
   state = next;
@@ -824,6 +891,7 @@ socket.on('state', next => {
 });
 socket.on('room-closed', payload => { resetSeat(); notice(payload.message); });
 socket.on('session-replaced', payload => {
+  hideRomanticResult();
   camera.stop(false);
   clearTableFeedback();
   session = null; state = null; photos.retain([]); connected = false;

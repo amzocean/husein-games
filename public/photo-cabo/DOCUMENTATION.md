@@ -7,7 +7,7 @@ Two players on separate phones share one discoverable table, like Ludo. The firs
 1. Both players open `/photo-cabo/` on the same server, from their own phones or browsers.
 2. With no existing table, the first player enters their name and taps **Make our table**.
 3. The second player's page automatically offers **Join our table**. They enter their own name and join without copying anything.
-4. The host's **Deal our little memories** button becomes available when both players are connected.
+4. The host chooses the match format in the waiting room, even before their partner arrives. Both players see the selection live. **Deal our little memories** becomes available when both players are connected.
 5. Each player privately peeks at two cards and taps **Tuck them away**. Turns begin after both are ready.
 
 When both seats are occupied, other visitors see a full-table or game-in-progress message, with no join/create action and no cards. An offline seat is reserved, not made available to a third player.
@@ -45,9 +45,23 @@ The game uses standard second-edition Cabo mechanics, with original explanatory 
 - The deck is not reshuffled. Drawing its last card permits finishing the current exchange, discard, or power, then ends the round.
 - **Moonshot** is the friendly UI name for the standard Kamikaze combination: exactly two 12s and two 13s, with no other cards. It overrides ordinary scoring: zero to its holder, 50 to the opponent.
 - The lowest round score starts the next round; tied round scores pass the start to the other player.
-- A cumulative score of exactly 100 resets to 50, once per player per match.
-- Someone exceeding 100 ends the match. Lowest cumulative score wins; tied totals use the latest round's points, with a remaining exact tie shared.
-- Both players confirm the next round or rematch. A rematch resets scores and selects a fresh photo album.
+- In the default 100-point format, a cumulative score of exactly 100 resets to 50, once per player per match.
+- Point-limit matches end when either player exceeds the chosen limit; fixed-round matches end after their selected round count. Lowest cumulative score wins; tied totals use the latest round's points, with a remaining exact tie shared.
+- Both players confirm the next round or rematch. A rematch keeps the selected format, resets scores and selects a fresh photo album.
+
+### Match formats
+
+| Format | Match ends | Score resets |
+| --- | --- | --- |
+| 100 points (default) | Either total goes above 100 | Exactly 100 becomes 50, once per player |
+| 50 points | Either total goes above 50 | None |
+| 10 rounds | After round 10 | None |
+| 5 rounds | After round 5 | None |
+| No limit | No automatic match end; keep playing until someone leaves | None |
+
+All formats keep the same round scoring, Cabo penalties, Moonshot and mutual readiness. Fixed-round formats use straight cumulative totals, even above 100. No limit still has individual round results, but no final match result or automatic rematch. The existing 15-minute inactivity/disconnection cleanup applies to every format.
+
+The host alone may send `configure` with `{ matchMode }` while the table is waiting. Allowed IDs are `points-100`, `points-50`, `rounds-10`, `rounds-5` and `unlimited`. Private seated state includes `room.matchMode` and the waiting room's `room.matchOptions`; each game view includes its `match` rules and label. Choices survive reconnects. Only actual selection changes refresh the idle timer. Starting uses the server-confirmed selection, not fields in the start payload; selection is locked after dealing, including during rematches.
 
 ### Exchanging a matching group
 
@@ -96,6 +110,10 @@ Card total and round points are not interchangeable. For example, with card tota
 The lowest awarded round points determine the round winner. The overall match winner comes from the server's cumulative-score/tiebreak result, so the final match winner need not have the smallest hand in that last round.
 
 Each result scrolls into view and its heading receives keyboard/screen-reader focus once. Open rules or confirmation dialogs are not interrupted; presentation waits until they close. Readiness updates do not repeatedly jump the page or replay celebrations. Reduced-motion preferences disable smooth scrolling and animated hearts.
+
+When the two player names are exactly **Husein** and **Fatema**, ignoring case, both screens also receive a brief romantic result overlay: a kiss emoji and **Sorry baby** when Fatema loses, or three heart-eyes emojis without a text caption when she wins. It follows the announced winner (awarded round points, or the overall match winner on the final result), not raw card totals. An equal-lowest Cabo call still awards the caller zero and triggers that caller's winning reaction. No scoring or game rules change, and other player names get the ordinary result only.
+
+The overlay disappears after 4.5 seconds, never captures taps or focus, waits for open dialogs, and does not replay on readiness updates. It clears on a new round, disconnect or leaving. Reduced motion keeps the static emoji/message without the arrival animation. A genuinely shared result has no win/loss overlay.
 
 ## Photo design and performance
 
