@@ -14,6 +14,7 @@
     <a class="brand" href="./" aria-label="Photo Cabo home"><span class="brand-mark" aria-hidden="true">&hearts;</span><span>Photo <strong>Cabo</strong></span></a>
     <nav aria-label="Game controls">
       <button id="sound" class="icon-button" aria-label="Turn sound on" aria-pressed="false">Sound off</button>
+      <button id="motion" class="icon-button" aria-label="Turn animations off" aria-pressed="true">Motion on</button>
       <button id="help" class="icon-button">How to play</button>
       <a href="/" class="home-link" aria-label="Back to the game room">Game room</a>
     </nav>
@@ -98,6 +99,7 @@
         <li>An empty draw pile ends the round after the current move. The lowest round score starts the next round; tied round scores pass the start to the other player.</li>
         <li>The 52-card deck has two zeros, two 13s, and four of each number from 1 to 12. Each number keeps the same photo for the entire match.</li>
         <li>Private peeks are yours alone. Play pauses while a player is away; they can return in the original browser while their seat is saved.</li>
+        <li>Motion starts on and sound starts off. You can turn motion off above; that choice is saved in this browser and applies only to this game. Animations never change card privacy or turn speed.</li>
         <li>Optional camera video is shared only after you turn it on. Microphones stay off, and the game does not record video. Hide video collapses your partner's thumbnail; Turn camera off stops sharing yours.</li>
         <li>There is one shared table and no spectators. After 15 minutes without a game action, it resets, even if both players are connected. Reconnecting does not restart this timer.</li>
       </ul>
@@ -124,5 +126,6 @@
     <div id="move-announcement" class="move-announcement" aria-hidden="true" hidden></div>
   </div>
   <div id="table-motion" aria-hidden="true"></div>
+  <div id="action-effects" aria-hidden="true"></div>
 </body>
 </html>

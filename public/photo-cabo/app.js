@@ -1,8 +1,10 @@
 import { createCamera } from './camera.js';
 import { createPhotoCache } from './photo-cache.js';
+import { createActionEffects } from './action-effects.js';
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'photo-cabo-seat';
+const MOTION_KEY = 'photo-cabo-motion';
 const socket = window.io('/photo-cabo');
 const camera = createCamera(socket);
 let state = null;
@@ -12,6 +14,7 @@ let busy = false;
 let operationId = 0;
 let connected = false;
 let sound = false;
+let motionPreference = readMotionPreference();
 let audio;
 let selectionKey = '';
 let selected = new Set();
@@ -32,6 +35,35 @@ let nextMotionAt = 0;
 const motionTimers = new Set();
 const flyingCards = new Set();
 const photos = createPhotoCache();
+const actionEffects = createActionEffects($('action-effects'), { reducedMotion });
+
+function readMotionPreference() {
+  try {
+    const saved = localStorage.getItem(MOTION_KEY);
+    if (saved === 'on' || saved === 'off') return saved;
+  } catch {}
+  return 'on';
+}
+
+function reducedMotion() {
+  return motionPreference === 'off';
+}
+
+function updateMotionPreference() {
+  const quiet = reducedMotion();
+  document.documentElement.dataset.motion = quiet ? 'off' : 'on';
+  $('motion').textContent = quiet ? 'Motion off' : 'Motion on';
+  $('motion').setAttribute('aria-pressed', String(!quiet));
+  $('motion').setAttribute('aria-label', quiet ? 'Turn animations on' : 'Turn animations off');
+  $('motion').title = 'Animations for this game only. Your device settings are unchanged.';
+  if (quiet) clearTableMotion();
+}
+
+function toggleMotion() {
+  motionPreference = reducedMotion() ? 'on' : 'off';
+  try { localStorage.setItem(MOTION_KEY, motionPreference); } catch {}
+  updateMotionPreference();
+}
 
 function readSaved() {
   try {
@@ -115,7 +147,7 @@ function playTone(result = false) {
 
 function celebrate() {
   $('celebration').replaceChildren();
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (reducedMotion()) return;
   for (let i = 0; i < 16; i++) {
     const heart = element('span', '\u2665');
     heart.style.left = `${Math.random() * 100}%`;
@@ -334,6 +366,7 @@ function clearTableMotion() {
   for (const timer of motionTimers) clearTimeout(timer);
   motionTimers.clear();
   clearFlyingCards();
+  actionEffects.clear();
   nextMotionAt = 0;
 }
 
@@ -399,8 +432,8 @@ function tableLayout() {
   return { slots, piles };
 }
 
-function flyCard(face, from, to, delay, label) {
-  if (!from?.width || !to?.width || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) return;
+function flyCard(face, from, to, delay, label, frames) {
+  if (!from?.width || !to?.width || reducedMotion() || document.hidden) return;
   const node = card(face);
   if (typeof node.animate !== 'function') return;
   node.classList.add('flying-card');
@@ -412,7 +445,7 @@ function flyCard(face, from, to, delay, label) {
   node.style.height = `${from.height}px`;
   node.append(element('span', label, 'flight-label'));
   $('table-motion').append(node);
-  const animation = node.animate([
+  const animation = node.animate(frames || [
     { transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0 },
     { transform: 'translate(0,-7px) scale(1.05)', opacity: 1, offset: .24 },
     { transform: `translate(${to.left - from.left}px,${to.top - from.top}px) scale(${to.width / from.width})`, opacity: .9, offset: 1 },
@@ -436,10 +469,14 @@ function animateTableMove(move, before, after) {
       index === 0 ? before.piles.drawn || before.piles[point.source] : before.piles.deck,
       spot(after, point), 700 + index * 120, point.penalty ? 'Penalty' : pileName(point.source)));
   } else if (move.kind === 'swap') {
-    for (const change of move.cards) flyCard(change.face, spot(before, change.from), spot(after, change.to), 0,
-      `To ${state.room.players[change.to.seat].name} \u00b7 slot ${change.to.position}`);
+    const paths = actionEffects.swap(move.cards.map(change => ({
+      from: spot(before, change.from), to: spot(after, change.to),
+    })));
+    move.cards.forEach((change, index) => flyCard(change.face, spot(before, change.from), spot(after, change.to), 0,
+      `To ${state.room.players[change.to.seat].name} \u00b7 slot ${change.to.position}`, paths[index]));
   } else if (move.kind === 'inspect') {
     const target = spot(after, move.target);
+    actionEffects.inspect(move.power, target);
     if (target) flyCard(null, spot(before, move.target) || target,
       { left: target.left, top: target.top - 18, width: target.width, height: target.height }, 0,
       move.power === 'spy' ? 'Spy' : 'Private peek');
@@ -450,18 +487,26 @@ function presentTableFeedback(moves, before) {
   const game = state?.game;
   if (!game) return;
   const called = game.caller === 0 || game.caller === 1;
+  const newCabo = called && !game.result && moves.some(move => move.kind === 'cabo');
+  if (newCabo) {
+    clearTableMotion();
+    if (moveNoticeTimer !== null) clearTimeout(moveNoticeTimer);
+    moveNoticeTimer = null;
+    $('move-announcement').hidden = true;
+  }
   if (called && !game.result) {
     const key = `${game.roundId}:${game.caller}`;
     if (announcedCabo !== key) {
       announcedCabo = key;
       const announce = () => {
-        if (state?.game?.roundId !== game.roundId || state.game.result) return;
+        if (!connected || state?.game?.roundId !== game.roundId || state.game.result) return;
         const dialog = document.querySelector('dialog[open]');
         if (dialog) { dialog.addEventListener('close', announce, { once: true }); return; }
         $('cabo-announcement').replaceChildren(
           element('strong', `${state.room.players[game.caller].name} called CABO!`),
           element('span', caboCopy()));
         $('cabo-announcement').hidden = false;
+        if (newCabo) actionEffects.cabo($('cabo-announcement'));
         playTone();
         caboNoticeTimer = setTimeout(() => { $('cabo-announcement').hidden = true; caboNoticeTimer = null; }, 6500);
       };
@@ -473,8 +518,8 @@ function presentTableFeedback(moves, before) {
     caboNoticeTimer = null;
   }
   const after = tableLayout();
-  const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden;
-  const visibleMoves = moves.filter(move => move.kind !== 'cabo');
+  const quiet = reducedMotion() || document.hidden;
+  const visibleMoves = newCabo ? [] : moves.filter(move => move.kind !== 'cabo');
   const behind = visibleMoves.length > 3 || nextMotionAt - Date.now() > 3200;
   if (behind) clearTableMotion();
   for (const move of quiet || behind ? visibleMoves.slice(-1) : visibleMoves) {
@@ -621,7 +666,7 @@ function presentResult(game) {
       dialog.addEventListener('close', () => presentResult(game), { once: true });
       return;
     }
-    $('results').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+    $('results').scrollIntoView({ behavior: reducedMotion() ? 'instant' : 'smooth', block: 'start' });
     $('results-title').focus({ preventScroll: true });
     presentRomanticResult(game);
   });
@@ -832,6 +877,7 @@ $('room-form').addEventListener('submit', event => {
 });
 $('resume').addEventListener('click', () => run(resume));
 $('help').addEventListener('click', () => $('rules').showModal());
+$('motion').addEventListener('click', toggleMotion);
 $('sound').addEventListener('click', () => {
   sound = !sound;
   $('sound').textContent = sound ? 'Sound on' : 'Sound off';
@@ -901,7 +947,7 @@ socket.on('session-replaced', payload => {
 
 try { $('name').value = session?.name || localStorage.getItem('photo-cabo-name') || ''; } catch {}
 history.replaceState(null, '', location.pathname);
-matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', event => {
-  if (event.matches) clearTableMotion();
-});
+document.addEventListener?.('visibilitychange', () => { if (document.hidden) clearTableMotion(); });
+window.addEventListener?.('pagehide', clearTableMotion);
+updateMotionPreference();
 render();

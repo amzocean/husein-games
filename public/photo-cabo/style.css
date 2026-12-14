@@ -160,6 +160,24 @@ input::placeholder { color: #a4949b; font-size: .84rem; }
 .cabo-announcement span { margin-top: 7px; font-size: .9rem; font-weight: 750; line-height: 1.45; }
 .move-announcement { padding: 12px 15px; border: 2px solid #bca2ca; border-radius: 14px; background: #fbf6ff; box-shadow: 0 5px 20px #49314f20; color: #59466b; font-size: .85rem; font-weight: 800; line-height: 1.45; text-align: center; overflow-wrap: anywhere; }
 .flying-card { position: fixed; z-index: 40; pointer-events: none; margin: 0; will-change: transform; }
+#table-motion, #action-effects { position: fixed; inset: 0; overflow: hidden; contain: strict; pointer-events: none; z-index: 40; }
+#action-effects { z-index: 42; }
+.action-effect { position: absolute; width: 70px; height: 70px; margin: -35px; display: grid; place-items: center; border: 2px solid #d5bfdc; border-radius: 50%; background: #fffaf4e8; box-shadow: 0 3px 15px #59466b26; color: #79519b; pointer-events: none; }
+.effect-symbol { display: block; font-size: 2.4rem; line-height: 1; }
+.effect-peek { border-color: #dfb4c7; background: #fff0f5ed; }
+.effect-twinkle { border-style: dashed; box-shadow: 0 0 0 7px #f7dce577; }
+.effect-spy { background: #f0e9faed; }
+.effect-binoculars .effect-symbol { position: relative; width: 48px; height: 12px; border-top: 6px solid #65487e; }
+.effect-binoculars .effect-symbol::before, .effect-binoculars .effect-symbol::after { content: ""; position: absolute; top: -13px; width: 24px; height: 27px; border: 5px solid #65487e; border-radius: 45%; background: radial-gradient(circle at 35% 30%, #fff 0 2px, #b9dbe5 3px 8px, #7397b7 9px); }
+.effect-binoculars .effect-symbol::before { left: 0; transform: rotate(8deg); }
+.effect-binoculars .effect-symbol::after { right: 0; transform: rotate(-8deg); }
+.effect-radar .effect-symbol { width: 48px; height: 48px; border: 2px solid #518b74; border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 7px, #518b7440 8px 9px), conic-gradient(from 0deg, #73c59b00 40%, #73c59b99 98%, #518b74); }
+.effect-swap { border-color: #c1cdb1; background: #eef5e9ed; color: #4f7655; }
+.cabo-burst { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.cabo-stamp { position: relative; isolation: isolate; display: grid; place-items: center; width: min(74vw, 340px); min-height: 150px; padding: 22px 10px; border: 4px solid #aa7922; border-radius: 26px; background: #fff0bd; color: #80530b; box-shadow: 0 8px 32px #68460b30; font-size: clamp(2.6rem, 14vw, 5rem); font-weight: 900; letter-spacing: .04em; text-shadow: 2px 3px #fffaf4; }
+.cabo-stamp::before { content: ""; position: absolute; z-index: -1; inset: -25px; border-radius: 50%; background: repeating-conic-gradient(from 10deg, #e4b54e88 0 9deg, transparent 9deg 24deg); }
+.cabo-burst[data-variant="jelly"] .cabo-stamp { border-color: #ad4b73; background: #ffe1ed; color: #93365b; border-radius: 45px; }
+.cabo-burst[data-variant="spotlight"] .cabo-stamp { border-color: #8160a5; background: #efe3ff; color: #674189; }
 .flight-label { position: absolute; bottom: 3px; left: 2px; right: 2px; padding: 3px 1px; border-radius: 4px; color: #513d25; background: #fff1d2f0; font-size: .55rem; font-weight: 900; line-height: 1.2; }
 .final-turn { display: inline-block; background: #f7e8ba; color: #795a20; padding: 5px 10px; border-radius: 20px; font-size: .64rem; font-weight: 700; }
 .actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
@@ -235,6 +253,8 @@ th, td { padding: 8px 5px; border-bottom: 1px solid var(--line); text-align: cen
   .actions { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
-  .celebration { display: none; }
+  html:not([data-motion="on"]) *, html:not([data-motion="on"]) *::before, html:not([data-motion="on"]) *::after { animation: none !important; transition: none !important; }
+  html:not([data-motion="on"]) .celebration { display: none; }
 }
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after { animation: none !important; transition: none !important; }
+html[data-motion="off"] .celebration { display: none; }

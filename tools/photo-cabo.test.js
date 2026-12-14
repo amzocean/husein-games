@@ -938,9 +938,122 @@ test('camera denial, cancelled permission prompts, disconnect and failed connect
   assert.match(insecure.nodes.get('camera-status').textContent, /HTTPS/);
 });
 
-function resultClient(reducedMotion = false, tableUI = false) {
+const actionEffectsSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'photo-cabo', 'action-effects.js'), 'utf8')
+  .replace(/^export /gm, '');
+
+function actionEffectsClient(random = Math.random) {
+  const animations = [], media = { matches: false }, document = { hidden: false, documentElement: { clientWidth: 320 } };
+  function node() {
+    return {
+      children: [], dataset: {}, style: {}, attributes: {},
+      append(child) { child.parent = this; this.children.push(child); },
+      remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); },
+      setAttribute(name, value) { this.attributes[name] = value; },
+      animate(frames, options) {
+        let finish, reject;
+        const animation = {
+          frames, options, cancelled: false,
+          finished: new Promise((resolve, fail) => { finish = resolve; reject = fail; }),
+          finish() { finish(); },
+          cancel() { this.cancelled = true; reject(new Error('Cancelled')); },
+        };
+        animations.push(animation);
+        return animation;
+      },
+    };
+  }
+  document.createElement = node;
+  const layer = node(), banner = node(), container = node();
+  container.append(banner);
+  const create = vm.runInNewContext(`${actionEffectsSource}; createActionEffects`, {
+    document, matchMedia: () => media,
+  });
+  return { effects: create(layer, { random }), layer, banner, container, animations, media, document };
+}
+
+test('each action shuffles through all three variants without repeating at cycle boundaries', () => {
+  const a = { left: 10, top: 20, width: 60, height: 84 };
+  const b = { left: 200, top: 100, width: 80, height: 112 };
+  for (const kind of ['peek', 'spy', 'swap', 'cabo']) {
+    let roll = 0;
+    const client = actionEffectsClient(() => [.99, .99, 0, .99][roll++ % 4]);
+    const variants = [], paths = new Map();
+    for (let i = 0; i < 18; i++) {
+      if (kind === 'cabo') client.effects.cabo(client.banner);
+      else if (kind === 'swap') {
+        const frames = client.effects.swap([{ from: a, to: b }, { from: b, to: a }]);
+        const variant = client.layer.children.at(-1).dataset.variant;
+        paths.set(variant, JSON.stringify(frames));
+        assert.equal(frames.length, 2);
+        assert.match(frames[0].at(-1).transform, /translate\(190px,80px\)/);
+        assert.match(frames[1].at(-1).transform, /translate\(-190px,-80px\)/);
+      } else client.effects.inspect(kind, a);
+      const variant = kind === 'cabo' ? client.banner.dataset.actionVariant : client.layer.children.at(-1).dataset.variant;
+      assert.notEqual(variant, variants.at(-1));
+      variants.push(variant);
+      client.effects.clear();
+    }
+    for (let i = 0; i < variants.length; i += 3) assert.equal(new Set(variants.slice(i, i + 3)).size, 3);
+    if (kind === 'swap') assert.equal(new Set(paths.values()).size, 3, 'swap variants must have distinct paths');
+  }
+});
+
+test('decorative effects finish and clean up, while cancelling never removes the actual Cabo announcement', async () => {
+  const client = actionEffectsClient(), rect = { left: 10, top: 20, width: 60, height: 84 };
+  client.effects.inspect('opening', rect);
+  client.effects.cabo(client.banner);
+  assert.equal(client.layer.children.length, 2);
+  assert.ok(client.animations.every(animation => animation.options.duration <= 1100));
+  for (const animation of client.animations) animation.finish();
+  await Promise.resolve();
+  assert.equal(client.layer.children.length, 0);
+  assert.ok(client.animations.every(animation => animation.cancelled));
+  client.effects.inspect('spy', rect);
+  client.effects.cabo(client.banner);
+  client.effects.clear();
+  await Promise.resolve();
+  assert.equal(client.layer.children.length, 0);
+  assert.ok(client.animations.every(animation => animation.cancelled));
+  assert.deepEqual(client.container.children, [client.banner], 'only decorative nodes may be removed');
+});
+
+test('swap arcs and shuffle wiggles keep edge-column cards inside a narrow viewport', () => {
+  const client = actionEffectsClient();
+  const a = { left: 250, top: 20, width: 60, height: 84 };
+  const b = { left: 245, top: 500, width: 65, height: 91 };
+  for (let i = 0; i < 3; i++) {
+    const cards = [{ from: a, to: b }, { from: b, to: a }];
+    const paths = client.effects.swap(cards);
+    for (const [index, frames] of paths.entries()) {
+      for (const frame of frames.slice(1, -1)) {
+        const x = Number(frame.transform.match(/translate\(([-\d.]+)px/)[1]) + cards[index].from.left;
+        assert.ok(x >= 0 && x + cards[index].from.width <= 320);
+      }
+    }
+    client.effects.clear();
+  }
+});
+
+test('reduced motion, hidden tabs and missing geometry skip all playful effects', () => {
+  const rect = { left: 10, top: 20, width: 60, height: 84 };
+  for (const quiet of ['reduced', 'hidden', 'geometry']) {
+    const client = actionEffectsClient();
+    client.media.matches = quiet === 'reduced';
+    client.document.hidden = quiet === 'hidden';
+    const target = quiet === 'geometry' ? null : rect;
+    client.effects.inspect('peek', target);
+    client.effects.inspect('spy', target);
+    assert.equal(client.effects.swap([{ from: target, to: target }]).length, 0);
+    if (quiet !== 'geometry') client.effects.cabo(client.banner);
+    assert.equal(client.animations.length, 0);
+    assert.equal(client.layer.children.length, 0);
+  }
+});
+
+function resultClient(reducedMotion = false, tableUI = false, savedMotion = reducedMotion ? 'off' : null) {
   const nodes = new Map(), handlers = {}, frames = [], scrolls = [];
   const timers = new Map();
+  const storage = new Map(savedMotion ? [['photo-cabo-motion', savedMotion]] : []);
   let clock = 0, timerId = 0, motionChange;
   const media = { matches: reducedMotion, addEventListener(event, callback) { if (event === 'change') motionChange = callback; } };
   let document;
@@ -969,7 +1082,7 @@ function resultClient(reducedMotion = false, tableUI = false) {
     return value;
   }
   document = {
-    body: node('body'), activeElement: null, modal: false,
+    body: node('body'), documentElement: node('html'), activeElement: null, modal: false,
     createElement: node,
     getElementById(id) {
       if (!nodes.has(id)) { const value = node('div'); value.id = id; }
@@ -981,7 +1094,8 @@ function resultClient(reducedMotion = false, tableUI = false) {
   const socket = { on(event, callback) { handlers[event] = callback; } };
   const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'photo-cabo', 'app.js'), 'utf8')
     .replace(/^import .+;$/gm, '');
-  const client = vm.runInNewContext(`${source}
+  const client = vm.runInNewContext(`${actionEffectsSource}
+    ${source}
     let wins = 0;
     ${tableUI ? '' : 'render = () => { if (state?.game) renderResults(); };'}
     celebrate = () => { wins++; };
@@ -994,12 +1108,24 @@ function resultClient(reducedMotion = false, tableUI = false) {
       select(owner, id) { chooseCard(owner, id); },
       reset() { resetSeat(); },
       disconnect() { socketHandlers.disconnect(); },
+      toggleMotion() { toggleMotion(); },
+      motionReduced() { return reducedMotion(); },
+      watchCaboMotion() {
+        const events = [];
+        actionEffects.cabo = () => events.push('cabo');
+        actionEffects.clear = () => events.push('clear');
+        return events;
+      },
       queuedMoves() { return motionTimers.size; }
     });`, {
     document, window: { io: () => socket },
     createCamera: () => ({ update() {}, stop() {} }),
     createPhotoCache: () => ({ retain() {}, image: () => node('img') }),
-    localStorage: { getItem() { return null; } },
+    localStorage: {
+      getItem(key) { return storage.get(key) ?? null; },
+      setItem(key, value) { storage.set(key, value); },
+      removeItem(key) { storage.delete(key); },
+    },
     history: { replaceState() {} }, location: { pathname: '/photo-cabo/' },
     matchMedia: () => media,
     AbortController, URL, fetch: () => new Promise(() => {}),
@@ -1010,9 +1136,9 @@ function resultClient(reducedMotion = false, tableUI = false) {
     socketHandlers: handlers,
   });
   return {
-    ...client, nodes, document, scrolls,
+    ...client, nodes, document, scrolls, storage,
     flush() { for (const callback of frames.splice(0)) callback(); },
-    reduceMotion() { media.matches = true; motionChange?.({ matches: true }); },
+    reduceMotion() { if (!client.motionReduced()) client.toggleMotion(); },
     tick(ms) {
       const end = clock + ms;
       while (true) {
@@ -1025,6 +1151,59 @@ function resultClient(reducedMotion = false, tableUI = false) {
     pendingTimers() { return timers.size; },
   };
 }
+
+test('motion defaults on even with device reduced motion, while an explicit off choice persists', () => {
+  for (const reduced of [false, true]) {
+    const client = resultClient(reduced, false, null);
+    assert.equal(client.motionReduced(), false);
+    assert.equal(client.nodes.get('motion').textContent, 'Motion on');
+    client.toggleMotion();
+    assert.equal(client.motionReduced(), true);
+    assert.equal(client.document.documentElement.dataset.motion, 'off');
+    assert.equal(client.nodes.get('motion').attributes['aria-pressed'], 'false');
+    const saved = client.storage.get('photo-cabo-motion');
+    const reloaded = resultClient(reduced, false, saved);
+    assert.equal(reloaded.motionReduced(), true);
+    reloaded.toggleMotion();
+    assert.equal(reloaded.motionReduced(), false);
+  }
+  assert.equal(resultClient(true, false, 'invalid').motionReduced(), false);
+});
+
+test('a CABO call after a rapid blind swap clears old flights before starting its own animation', () => {
+  const game = ready(fresh()), client = resultClient(false, true);
+  client.receive(tableView(game, 0));
+  draw(game, 11);
+  client.receive(tableView(game, 0));
+  game.act(0, { type: 'power' });
+  client.receive(tableView(game, 0));
+  game.act(0, { type: 'swap', own: game.hands[0][0].id, other: game.hands[1][0].id });
+  client.receive(tableView(game, 0));
+  assert.ok(client.queuedMoves() > 0);
+  const events = client.watchCaboMotion();
+  game.act(1, { type: 'cabo' });
+  client.receive(tableView(game, 0));
+  assert.deepEqual(Array.from(events), ['clear', 'cabo'], 'backlog cleanup must not immediately cancel CABO');
+  assert.equal(client.queuedMoves(), 0);
+  assert.equal(client.nodes.get('move-announcement').hidden, true);
+  client.receive(tableView(game, 0));
+  assert.equal(events.filter(event => event === 'cabo').length, 1);
+});
+
+test('turning motion off clears queued card movement immediately without advancing the game', () => {
+  const game = ready(fresh()), client = resultClient(false, true);
+  client.receive(tableView(game, 0));
+  draw(game, 3);
+  client.receive(tableView(game, 0));
+  game.act(0, { type: 'exchange', slots: [game.hands[0][0].id] });
+  client.receive(tableView(game, 0));
+  assert.ok(client.queuedMoves() > 0);
+  const turn = game.turnNumber;
+  client.toggleMotion();
+  assert.equal(client.queuedMoves(), 0);
+  assert.equal(game.turnNumber, turn);
+  assert.equal(client.storage.get('photo-cabo-motion'), 'off');
+});
 
 function resultView(you = 0) {
   return {

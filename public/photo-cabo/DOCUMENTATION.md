@@ -21,6 +21,7 @@ A guest leaving before the deal frees their chair. The host leaving, or either p
 - `public/photo-cabo/index.html`, `style.css`, `app.js`: mobile-first lobby, photo cards, prompts, actions, results, original rules summary, and optional synthesized sounds.
 - `public/photo-cabo/camera.js`: optional video-only WebRTC, compact partner thumbnail, camera permission and track/connection cleanup.
 - `public/photo-cabo/photo-cache.js`: bounded background fetch/decode, immediate warm image attachment, visible-card priority and album resource cleanup.
+- `public/photo-cabo/action-effects.js`: shuffled Peek, Spy, Swap and Cabo animation variants with bounded, decorative-only overlays and cleanup.
 - `public/photo-cabo/photos/`: generated, content-versioned 360 x 504 WebP card assets and their source-name manifest.
 - `tools/generate-cabo-photos.py`: regenerate card assets locally using Pillow when adding or changing source photos.
 - `tools/photo-cabo.test.js`: dependency-free engine, room, result-UI, and tabletop-feedback tests. Run `npm run photo-cabo:test`.
@@ -82,10 +83,25 @@ Cards occupy stable, numbered spots. Hands start with four normal-size columns; 
 - **Opening peeks:** both players see both chosen cards lift, glow purple and gain an eye marker, including after that player tucks them away. These opening markers stay until the first subsequent card interaction. Only the inspecting player sees the faces before tucking them away.
 - **Peek and Spy:** the exact inspected card lifts with a back-only motion overlay, purple outline and eye marker for both seats. The slot label and announcement identify who looked and at whose slot. Only the acting player receives the inspected value; the observer sees the ordinary back unless the card was already public. The latest inspection marker remains after the private face is hidden, until the next card interaction.
 - **Swap destinations:** both exchanged spots receive gold highlights and labels naming the other player and source slot. Each travelling card names its destination player/slot; secret faces remain backs.
-- **Cabo call:** both players get a prominent, non-blocking 6.5-second **[Name] called CABO!** alert. A high-contrast banner above the local hand persists through the final turn, telling the caller to wait and the other player to finish one last turn. The bold prompt also says **Your FINAL turn**. Open rules/confirmation dialogs defer the transient alert until closed; the persistent status remains available.
+- **Cabo call:** both players get a prominent, non-blocking 6.5-second **[Name] called CABO!** alert and, with motion on, a large centered 1.1-second CABO burst. New calls clear older queued card motion before starting the burst, so backlog cleanup cannot immediately cancel it. A high-contrast banner above the local hand persists through the final turn, telling the caller to wait and the other player to finish one last turn. The bold prompt also says **Your FINAL turn**. Open rules/confirmation dialogs defer the transient alert until closed; the persistent status remains available.
 - **Local instructions:** the short, bold action prompt sits immediately above your hand, not inside the pile tray. It names the current action and, during replacement, the destination.
 
 The latest public move is also described below the piles and in a brief on-screen notice, so a change to an offscreen opponent hand is not silent. Motion overlays never intercept taps, lock controls, delay actions or change turns. Reduced motion keeps the written announcements and slot cues but omits card flights, including when the preference changes mid-flight. Rapid updates compact old queued motion rather than replaying a long stale animation backlog.
+
+### Playful action variants
+
+Each browser independently shuffles a three-variant bag for each action. Every variant appears once per cycle, and the next cycle cannot start with the previous variant. Choices do not alter game state or require new network messages.
+
+- **Peek**, including opening peeks: blinking eyes, peekaboo, or a sparkling twinkle.
+- **Spy**: scanning binoculars, a sweeping radar, or a searching magnifying glass.
+- **Swap**: curved crossing paths, a twirling exchange, or a shuffle-and-settle motion.
+- **Cabo**: a large centered golden stamp, a pink jelly bounce, or a lilac spotlight entrance, with comic-style rays.
+
+Decorative ability badges last 650 ms, Cabo bursts last 1,100 ms, and card flights remain 700 ms. Inspections animate only symbols and ordinary card backs. Swap paths use the existing server-filtered public faces, never private values. Effects are clipped to the viewport, never capture input or focus, and do not wait before applying game actions. No photos or other assets are added.
+
+The header's **Motion on/off** button controls all game motion: action effects, card flights, CSS animations, celebrations and result scrolling. Motion defaults to **on** and sound starts **off**. A previously saved motion choice is retained, including off. Tapping enables or disables motion for this game only, saving `photo-cabo-motion` in this browser when storage is available; it does not change Windows, phone accessibility settings or the other player's preference. Without storage, the choice still works for the current page.
+
+Reduced motion and hidden tabs skip these effects. Turning motion off, hiding/leaving the page, disconnecting, resetting, or changing rounds cancels active effects along with card flights. Completed effects remove themselves. Reconnect history does not replay ability variants; a current Cabo reminder can still appear statically, but its entrance runs only for a newly received Cabo event. Text and persistent slot/final-turn cues remain unchanged.
 
 ### Public movement metadata
 
