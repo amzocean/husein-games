@@ -1067,7 +1067,9 @@ function resultClient(reducedMotion = false, tableUI = false, savedMotion = redu
       set id(value) { id = value; nodes.set(value, this); },
       append(...children) { this.children.push(...children); },
       replaceChildren(...children) { text = ''; this.children = children; },
-      addEventListener() {},
+      events: {},
+      addEventListener(name, callback) { this.events[name] = callback; },
+      click() { if (!this.disabled) this.events.click?.(); },
       setAttribute(name, value) { this.attributes[name] = value; },
       scrollIntoView(options) { scrolls.push(options); },
       focus() { document.activeElement = this; },
@@ -1097,9 +1099,10 @@ function resultClient(reducedMotion = false, tableUI = false, savedMotion = redu
   const client = vm.runInNewContext(`${actionEffectsSource}
     ${source}
     let wins = 0;
+    const tones = [];
     ${tableUI ? '' : 'render = () => { if (state?.game) renderResults(); };'}
     celebrate = () => { wins++; };
-    playTone = () => {};
+    playTone = kind => { tones.push(kind); };
     connected = true;
     ({
       display(view) { state = view; renderResults(); },
@@ -1108,6 +1111,10 @@ function resultClient(reducedMotion = false, tableUI = false, savedMotion = redu
       select(owner, id) { chooseCard(owner, id); },
       reset() { resetSeat(); },
       disconnect() { socketHandlers.disconnect(); },
+      reconnect() { socketHandlers.connect(); },
+      setSound(value) { sound = value; },
+      tones() { return tones.length; },
+      toneKinds() { return tones.join(','); },
       toggleMotion() { toggleMotion(); },
       motionReduced() { return reducedMotion(); },
       watchCaboMotion() {
@@ -1370,6 +1377,148 @@ function tableView(game, you) {
   };
 }
 
+function actionButton(client, key) {
+  return client.nodes.get('actions').children.find(node => node.dataset.action === key);
+}
+
+test('power controls explain the discard cost and center-pile draws stay private to the actor', () => {
+  for (const [value, power] of [[7, 'Peek'], [9, 'Spy'], [11, 'Swap']]) {
+    const game = ready(fresh());
+    const clients = [resultClient(false, true), resultClient(false, true)];
+    clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+    assert.equal(Boolean(clients[0].nodes.get('piles').children[0].children[1].disabled), false);
+    assert.equal(clients[1].nodes.get('piles').children[0].children[1].disabled, true);
+    draw(game, value);
+    clients.forEach((client, seat) => client.receive(tableView(game, seat)));
+    assert.equal(actionButton(clients[0], 'power').textContent, `Discard & ${power}`);
+    assert.equal(clients[0].nodes.get('piles').children.length, 3);
+    assert.equal(clients[0].nodes.get('piles').children[2].dataset.pile, 'drawn');
+    assert.match(clients[0].nodes.get('piles').children[2].textContent, new RegExp(`Your draw${value}`));
+    assert.equal(clients[1].nodes.get('actions').hidden, true);
+    const back = clients[1].nodes.get('piles').children[2].children[1];
+    assert.equal(back.classList.contains('back'), true);
+
+    const discardGame = ready(fresh()), discardClient = resultClient(false, true);
+    draw(discardGame, value, 'discard');
+    discardClient.receive(tableView(discardGame, 0));
+    assert.equal(actionButton(discardClient, 'power'), undefined, 'discard draws cannot activate a power');
+  }
+});
+
+test('Swap guides either seat from their own hand to the other hand and clears both local targets without a move', () => {
+  for (const seat of [0, 1]) {
+    const game = ready(fresh()), client = resultClient(false, true);
+    game.turn = seat;
+    draw(game, 11);
+    game.act(seat, { type: 'power' });
+    client.receive(tableView(game, seat));
+    const original = JSON.stringify(game.view(seat));
+    const own = game.hands[seat][0].id, other = game.hands[1 - seat][1].id;
+    assert.match(client.nodes.get('prompt').textContent, /Swap 1\/2/);
+    assert.equal(client.nodes.get('own-hand').classList.contains('swap-target'), true);
+    assert.equal(client.nodes.get('opponent-hand').children[0].children[0].disabled, true);
+    client.select(1 - seat, other);
+    assert.match(client.nodes.get('prompt').textContent, /Swap 1\/2/, 'cannot skip the own-hand step');
+    client.select(seat, own);
+    assert.match(client.nodes.get('prompt').textContent, /Swap 2\/2/);
+    assert.equal(client.nodes.get('opponent-hand').classList.contains('swap-target'), true);
+    assert.equal(Boolean(client.nodes.get('opponent-hand').children[0].children[0].disabled), false);
+    client.select(1 - seat, other);
+    assert.match(client.nodes.get('prompt').textContent, /Your 1 \u2194 .+'s 2/);
+    assert.equal(actionButton(client, 'swap').textContent, 'Swap');
+    assert.equal(actionButton(client, 'done').textContent, 'Skip');
+    assert.equal(actionButton(client, 'swap').disabled, false);
+    actionButton(client, 'clear-selection').click();
+    assert.match(client.nodes.get('prompt').textContent, /Swap 1\/2/);
+    assert.equal(actionButton(client, 'swap').disabled, true);
+    assert.equal(actionButton(client, 'clear-selection'), undefined);
+    assert.equal(JSON.stringify(game.view(seat)), original, 'choosing and clearing never changes server cards or turn');
+    client.select(seat, own);
+    client.select(1 - seat, other);
+    client.select(seat, own);
+    assert.match(client.nodes.get('prompt').textContent, /Swap 1\/2/, 'deselecting the own target also resets the other target');
+  }
+});
+
+test('Clear selection removes a group preview without discarding, hiding, or replacing the drawn card', () => {
+  const game = ready(fresh()), client = resultClient(false, true);
+  draw(game, 3);
+  client.receive(tableView(game, 0));
+  const original = JSON.stringify(game.view(0));
+  for (const slot of game.hands[0].slice(0, 3)) client.select(0, slot.id);
+  assert.match(actionButton(client, 'exchange').textContent, /Trade 3/);
+  assert.equal(actionButton(client, 'clear-selection').textContent, 'Clear');
+  assert.match(client.nodes.get('actions').textContent, /Mismatch: \+2 cards; picks turn face up/);
+  assert.equal(client.nodes.get('prompt').children.length, 1, 'gameplay shows one brief status without a paragraph');
+  actionButton(client, 'clear-selection').click();
+  assert.equal(actionButton(client, 'exchange').disabled, true);
+  assert.equal(client.nodes.get('own-hand').children.some(node => node.classList.contains('destination')), false);
+  assert.equal(client.nodes.get('piles').children.length, 3);
+  assert.match(client.nodes.get('piles').children[2].textContent, /Your draw3/);
+  assert.equal(JSON.stringify(game.view(0)), original);
+});
+
+test('new local turns update the tab and cue once, with independent sound/motion settings and no reconnect replay', () => {
+  for (const [motionOff, soundOn, hidden] of [[false, false, false], [false, true, false], [true, true, false], [false, true, true]]) {
+    const game = ready(fresh()), client = resultClient(false, true, motionOff ? 'off' : 'on');
+    client.document.hidden = hidden;
+    client.setSound(soundOn);
+    client.receive(tableView(game, 1));
+    assert.match(client.document.title, /Partner's turn/);
+    assert.equal(client.tones(), 0, 'a resumed first snapshot is silent');
+    draw(game, 3);
+    game.act(0, { type: 'discard' });
+    client.receive(tableView(game, 1));
+    assert.match(client.document.title, /Your turn!/);
+    assert.equal(client.tones(), Number(soundOn));
+    assert.equal(client.toneKinds(), soundOn ? 'turn' : '');
+    assert.equal(client.nodes.get('own-hand').classList.contains('turn-arrived'), !motionOff && !hidden);
+    client.receive(tableView(game, 1));
+    client.tick(1100);
+    assert.equal(client.nodes.get('own-hand').classList.contains('turn-arrived'), false);
+    client.disconnect();
+    assert.match(client.document.title, /Reconnecting/);
+    client.reconnect();
+    client.receive(tableView(game, 1));
+    assert.match(client.document.title, /Your turn!/);
+    assert.equal(client.nodes.get('own-hand').classList.contains('turn-arrived'), false, 'resuming an active turn does not replay its pulse');
+    assert.equal(client.tones(), Number(soundOn));
+    draw(game, 4);
+    client.receive(tableView(game, 1));
+    game.act(1, { type: 'discard' });
+    client.receive(tableView(game, 1));
+    assert.match(client.document.title, /Partner's turn/);
+    assert.equal(client.tones(), Number(soundOn), 'draw, duplicate and outgoing-turn updates do not chime');
+    client.reset();
+    assert.equal(client.document.title, 'Photo Cabo');
+  }
+});
+
+test('readiness shows both seats when the partner votes first, while disconnected seats remain explicit', () => {
+  for (const phase of ['round-end', 'finished']) {
+    for (const seat of [0, 1]) {
+      const client = resultClient(), view = resultView(seat);
+      view.game.phase = phase;
+      view.game.winners = [0];
+      view.game.nextReady[1 - seat] = true;
+      client.display(view);
+      assert.match(client.nodes.get('round-readiness').textContent, /You: deciding/);
+      assert.match(client.nodes.get('round-readiness').textContent, /: ready/);
+      view.game.nextReady[seat] = true;
+      client.display(view);
+      assert.equal(client.nodes.get('round-readiness').children.every(node => node.classList.contains('is-ready')), true);
+      view.room.players[1 - seat].connected = false;
+      client.display(view);
+      assert.match(client.nodes.get('round-readiness').textContent, /: reconnecting/);
+    }
+  }
+  const game = fresh(), client = resultClient(false, true);
+  for (const slot of game.hands[0].slice(0, 2)) game.act(0, { type: 'initial-peek', slot: slot.id });
+  game.act(0, { type: 'ready' });
+  client.receive(tableView(game, 1));
+  assert.match(client.nodes.get('peek-readiness').textContent, /You: peekingHusein: ready/);
+});
+
 test('both players get a clear Cabo announcement and persistent final-turn instructions without duplicate alerts', () => {
   const game = ready(fresh());
   const clients = [resultClient(false, true), resultClient(false, true)];
@@ -1379,8 +1528,9 @@ test('both players get a clear Cabo announcement and persistent final-turn instr
     client.receive(tableView(game, seat));
     assert.equal(client.nodes.get('cabo-announcement').hidden, false);
     assert.match(client.nodes.get('cabo-announcement').textContent, /Husein called CABO!/);
-    assert.match(client.nodes.get('cabo-status').textContent, seat === 0 ? /Fatema has one final turn/ : /Your FINAL turn/);
-    assert.match(client.nodes.get('prompt').textContent, seat === 0 ? /Fatema's final turn/ : /Your FINAL turn\. Draw a card/);
+    assert.match(client.nodes.get('cabo-status').textContent, seat === 0 ? /Fatema's final turn/ : /Your FINAL turn/);
+    assert.equal(client.nodes.get('table-feedback').hidden, true, 'do not repeat CABO in the last-move box');
+    assert.match(client.nodes.get('prompt').textContent, seat === 0 ? /Fatema's final turn/ : /Final turn \u00b7 draw/);
     client.tick(6000);
     client.receive(tableView(game, seat));
     client.tick(500);
@@ -1407,8 +1557,8 @@ test('replacement previews and both hand views keep stable spots and show the ac
     const ids = game.hands[0].map(slot => slot.id);
     clients[0].select(0, ids[2]);
     clients[0].select(0, ids[0]);
-    assert.match(clients[0].nodes.get('prompt').textContent, /New 2 \u2192 slot 1 if matched/);
-    assert.match(clients[0].nodes.get('actions').textContent, /If not matched: new card \u2192 slot 5/);
+    assert.match(clients[0].nodes.get('prompt').textContent, /2 \u2192 slot 1 if matched/);
+    assert.match(clients[0].nodes.get('actions').textContent, /Mismatch: \+1 card; picks turn face up/);
     const preview = clients[0].nodes.get('own-hand').children;
     assert.equal(preview[0].classList.contains('destination'), true);
     assert.match(preview[0].textContent, /New here if matched/);

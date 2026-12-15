@@ -8,7 +8,7 @@ Two players on separate phones share one discoverable table, like Ludo. The firs
 2. With no existing table, the first player enters their name and taps **Make our table**.
 3. The second player's page automatically offers **Join our table**. They enter their own name and join without copying anything.
 4. The host chooses the match format in the waiting room, even before their partner arrives. Both players see the selection live. **Deal our little memories** becomes available when both players are connected.
-5. Each player privately peeks at two cards and taps **Tuck them away**. Turns begin after both are ready.
+5. Each player privately peeks at two cards and taps **Ready**. Turns begin after both are ready.
 
 When both seats are occupied, other visitors see a full-table or game-in-progress message, with no join/create action and no cards. An offline seat is reserved, not made available to a third player.
 
@@ -66,11 +66,21 @@ The host alone may send `configure` with `{ matchMode }` while the table is wait
 
 ### Exchanging a matching group
 
-After drawing, tap two or more of your own cards, then **Trade 2 matching cards** (or the selected count). The selected cards must match **each other**; the newly drawn card does not need to match them.
+After drawing, tap two or more of your own cards, then **Trade 2** (or the selected count). The selected cards must match **each other**; the newly drawn card does not need to match them.
 
 For example, exchanging two 5s for a drawn 2 removes both 5s and keeps one 2, shrinking a four-card hand to three. If the selected cards are different numbers, they stay in the hand face up and the drawn card is added. A failed attempt with three or more selected cards also adds one unseen deck card, if available.
 
 This is a turn-based exchange after drawing, not an extra out-of-turn discard or a way to remove a group without taking a replacement card.
+
+### Turn controls and readiness
+
+One compact panel groups a brief status and minimal turn buttons between the center piles and your hand, with the primary action on its own row. Draw directly from the Mystery or Discard pile rather than duplicate draw buttons. The drawn card stays beside those piles for both players, with its private face visible only to the actor. The panel remains in normal document flow so it never covers cards or traps scrolling on small/landscape screens. Routine instructional paragraphs are omitted; group selections retain a short mismatch/face-up warning, and full explanations remain in the rules.
+
+Power buttons explicitly say **Discard & Peek**, **Discard & Spy**, or **Discard & Swap**. Swap first highlights your hand, then the other hand, and finally names both selected slots before confirmation. **Clear** resets an uncommitted group or both Swap targets locally; it never submits a move, reveals a value, or undoes a committed action.
+
+A newly received local turn briefly highlights your hand and changes the browser tab to **Your turn!**. Sound-enabled players also hear a short rising two-note cue; sound remains off by default. Motion off removes the highlight without removing the title or enabling sound. Rerenders and reconnect snapshots do not repeat turn cues, and no cue scrolls or steals focus.
+
+Opening peeks and next-round/rematch results show both players' **ready**, **peeking/deciding**, or **reconnecting** status, including when the partner votes first. Both players must still agree before continuing.
 
 ## Tabletop feedback and physical card positions
 
@@ -83,7 +93,7 @@ Cards occupy stable, numbered spots. Hands start with four normal-size columns; 
 - **Opening peeks:** both players see both chosen cards lift, glow purple and gain an eye marker, including after that player tucks them away. These opening markers stay until the first subsequent card interaction. Only the inspecting player sees the faces before tucking them away.
 - **Peek and Spy:** the exact inspected card lifts with a back-only motion overlay, purple outline and eye marker for both seats. The slot label and announcement identify who looked and at whose slot. Only the acting player receives the inspected value; the observer sees the ordinary back unless the card was already public. The latest inspection marker remains after the private face is hidden, until the next card interaction.
 - **Swap destinations:** both exchanged spots receive gold highlights and labels naming the other player and source slot. Each travelling card names its destination player/slot; secret faces remain backs.
-- **Cabo call:** both players get a prominent, non-blocking 6.5-second **[Name] called CABO!** alert and, with motion on, a large centered 1.1-second CABO burst. New calls clear older queued card motion before starting the burst, so backlog cleanup cannot immediately cancel it. A high-contrast banner above the local hand persists through the final turn, telling the caller to wait and the other player to finish one last turn. The bold prompt also says **Your FINAL turn**. Open rules/confirmation dialogs defer the transient alert until closed; the persistent status remains available.
+- **Cabo call:** both players get a prominent, non-blocking 6.5-second **[Name] called CABO!** alert and, with motion on, a large centered 1.1-second CABO burst. New calls clear older queued card motion before starting the burst, so backlog cleanup cannot immediately cancel it. A high-contrast banner above the local hand persists through the final turn, telling the caller to wait and the other player to finish one last turn. The brief prompt also says **Final turn**. Open rules/confirmation dialogs defer the transient alert until closed; the persistent status remains available.
 - **Local instructions:** the short, bold action prompt sits immediately above your hand, not inside the pile tray. It names the current action and, during replacement, the destination.
 
 The latest public move is also described below the piles and in a brief on-screen notice, so a change to an offscreen opponent hand is not silent. Motion overlays never intercept taps, lock controls, delay actions or change turns. Reduced motion keeps the written announcements and slot cues but omits card flights, including when the preference changes mid-flight. Rapid updates compact old queued motion rather than replaying a long stale animation backlog.

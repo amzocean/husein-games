@@ -5,6 +5,7 @@ import { createActionEffects } from './action-effects.js';
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'photo-cabo-seat';
 const MOTION_KEY = 'photo-cabo-motion';
+const DEFAULT_TITLE = document.title || 'Photo Cabo';
 const socket = window.io('/photo-cabo');
 const camera = createCamera(socket);
 let state = null;
@@ -32,6 +33,8 @@ let announcedCabo = '';
 let caboNoticeTimer = null;
 let moveNoticeTimer = null;
 let nextMotionAt = 0;
+let turnCueKey = '';
+let turnCueTimer = null;
 const motionTimers = new Set();
 const flyingCards = new Set();
 const photos = createPhotoCache();
@@ -127,12 +130,13 @@ async function run(operation) {
   finally { if (id === operationId) { busy = false; render(); } }
 }
 
-function playTone(result = false) {
+function playTone(kind = 'action') {
   if (!sound) return;
   try {
     audio ||= new (window.AudioContext || window.webkitAudioContext)();
     void audio.resume();
-    for (const [index, frequency] of (result ? [523.25, 659.25, 783.99] : [659.25]).entries()) {
+    const notes = kind === 'result' ? [523.25, 659.25, 783.99] : kind === 'turn' ? [523.25, 783.99] : [659.25];
+    for (const [index, frequency] of notes.entries()) {
       const oscillator = audio.createOscillator(), gain = audio.createGain();
       const at = audio.currentTime + index * .09;
       oscillator.type = 'sine'; oscillator.frequency.value = frequency;
@@ -196,6 +200,13 @@ function act(action) {
   });
 }
 
+function clearSelection() {
+  selected = new Set();
+  swapOwn = swapOther = null;
+  render();
+  document.querySelector('#own-hand .card:not(:disabled)')?.focus?.({ preventScroll: true });
+}
+
 function chooseCard(owner, slot) {
   if (!available()) return;
   const { game, room } = state;
@@ -204,8 +215,10 @@ function chooseCard(owner, slot) {
   if (game.phase === 'drawn') {
     if (selected.has(slot)) selected.delete(slot); else selected.add(slot);
   } else if (game.power === 'swap') {
-    if (owner === me) swapOwn = swapOwn === slot ? null : slot;
-    else swapOther = swapOther === slot ? null : slot;
+    if (owner === me) {
+      swapOwn = swapOwn === slot ? null : slot;
+      if (!swapOwn) swapOther = null;
+    } else if (swapOwn) swapOther = swapOther === slot ? null : slot;
   } else return act({ type: 'reveal', slot });
   render();
 }
@@ -219,7 +232,7 @@ function canChoose(owner, slot) {
   if (game.turn !== me) return false;
   if (game.phase === 'drawn') return owner === me;
   if (game.phase !== 'power' || game.hasReveal) return false;
-  return game.power === 'swap' || owner === (game.power === 'peek' ? me : 1 - me);
+  return game.power === 'swap' ? owner === me || Boolean(swapOwn) : owner === (game.power === 'peek' ? me : 1 - me);
 }
 
 function renderHand(owner, container, label) {
@@ -229,6 +242,10 @@ function renderHand(owner, container, label) {
   const count = game.hands[owner].length;
   label.replaceChildren(element('strong', mine ? 'Your cards' : `${name}'s cards`),
     element('span', `${count} card${count === 1 ? '' : 's'}`));
+  const swapping = available() && game.phase === 'power' && game.power === 'swap' && game.turn === room.you;
+  const target = swapping && (swapOwn ? !mine && !swapOther : mine);
+  container.classList.toggle('swap-target', Boolean(target));
+  if (target) label.append(element('span', 'Choose here', 'hand-step'));
   container.replaceChildren();
   const slots = new Map(game.hands[owner].map((slot, index) => [slot.position || index + 1, slot]));
   const spotCount = Math.max(4, ...slots.keys());
@@ -367,6 +384,7 @@ function clearTableMotion() {
   motionTimers.clear();
   clearFlyingCards();
   actionEffects.clear();
+  clearTurnCue();
   nextMotionAt = 0;
 }
 
@@ -376,6 +394,7 @@ function clearTableFeedback() {
   if (moveNoticeTimer !== null) clearTimeout(moveNoticeTimer);
   caboNoticeTimer = moveNoticeTimer = null;
   feedbackRound = announcedCabo = '';
+  turnCueKey = '';
   seenMove = 0;
   lastTableMove = lastHandMove = null;
   for (const id of ['cabo-announcement', 'move-announcement', 'cabo-status', 'table-feedback']) {
@@ -416,9 +435,41 @@ function renderTableStatus() {
   $('cabo-status').replaceChildren();
   if (called) $('cabo-status').append(
     element('strong', `${game.caller === room.you ? 'You' : room.players[game.caller].name} called CABO!`),
-    element('span', caboCopy()));
-  $('table-feedback').hidden = !lastTableMove || Boolean(game.result);
+    element('span', game.caller === room.you ? `${room.players[1 - room.you].name}'s final turn.` : 'Your FINAL turn.'));
+  $('table-feedback').hidden = !lastTableMove || Boolean(game.result) || called;
   $('table-feedback').textContent = lastTableMove ? moveDescription(lastTableMove) : '';
+}
+
+function clearTurnCue() {
+  if (turnCueTimer !== null) clearTimeout(turnCueTimer);
+  turnCueTimer = null;
+  $('own-hand').classList.remove('turn-arrived');
+}
+
+function updateTurnTitle() {
+  const game = state?.game, room = state?.room;
+  if (!game) { document.title = DEFAULT_TITLE; return; }
+  const title = !connected || !room.players.every(player => player?.connected) ? 'Reconnecting' :
+    game.result ? 'Round over' : game.phase === 'peek' ? 'Peek at two' :
+      game.turn === room.you ? 'Your turn!' : "Partner's turn";
+  document.title = `${title} \u00b7 Photo Cabo`;
+}
+
+function presentTurnCue(previous) {
+  const game = state?.game, room = state?.room;
+  const key = game && ['turn', 'drawn', 'power'].includes(game.phase)
+    ? `${game.roundId}:${game.turnNumber}:${game.turn}` : '';
+  const changed = key && key !== turnCueKey;
+  turnCueKey = key;
+  const mine = connected && game && !game.result && game.turn === room.you &&
+    room.players.every(player => player?.connected);
+  if (!mine) clearTurnCue();
+  if (!changed || !mine || game.phase !== 'turn' || previous?.game?.roundId !== game.roundId) return;
+  if (sound && game.caller === null) playTone('turn');
+  if (reducedMotion() || document.hidden) return;
+  clearTurnCue();
+  $('own-hand').classList.add('turn-arrived');
+  turnCueTimer = setTimeout(clearTurnCue, 1100);
 }
 
 function tableLayout() {
@@ -554,34 +605,27 @@ function renderMove() {
   const me = room.you, mine = game.turn === me, partner = room.players[1 - me].name;
   const actions = $('actions'), prompt = $('prompt');
   actions.replaceChildren();
-  let title = '', copy = '';
+  let title = '';
   const add = (text, action, kind, disabled, key) =>
     actions.append(button(text, () => act(action), kind, !available() || disabled, key));
   if (!room.players.every(player => player?.connected)) {
-    title = 'Waiting for your partner to reconnect.';
+    title = `${partner} is reconnecting`;
   } else if (game.phase === 'peek') {
-    title = game.ready[me] ? 'Ready. Waiting for your partner.' : `Peek at two of your cards: ${game.initialPeeks.length}/2`;
-    copy = game.ready[me] ? `Waiting for ${partner} to remember their two cards.` :
-      'Remember the photos and numbers. Both players see which slots you peek at. Then tuck them away.';
-    if (!game.ready[me]) add('Tuck them away \u2665', { type: 'ready' }, 'primary', game.initialPeeks.length !== 2, 'ready');
+    title = game.ready[me] ? `Waiting for ${partner}` : `Peek \u00b7 ${game.initialPeeks.length}/2 selected`;
+    if (!game.ready[me]) add('Ready', { type: 'ready' }, 'primary', game.initialPeeks.length !== 2, 'ready');
   } else if (game.phase === 'round-end' || game.phase === 'finished') {
-    title = 'Round over. Both hands are revealed.';
-    copy = 'Check the result above.';
+    title = 'Round complete';
   } else if (!mine) {
-    title = `${partner}'s ${game.caller === me ? 'final ' : ''}turn.`;
-    copy = 'Watch which pile and slots change.';
+    title = `${partner}'s ${game.caller === me ? 'final ' : ''}turn`;
     if (game.phase === 'power' && game.hasReveal && lastHandMove?.kind === 'inspect') {
-      title = `${partner} ${game.power === 'spy' ? 'spied on your' : 'peeked at their'} slot ${lastHandMove.target.position}.`;
-      copy = `Only ${partner} sees the number. Waiting for them to finish.`;
+      title = `${partner} ${game.power === 'spy' ? 'spied' : 'peeked'} \u00b7 slot ${lastHandMove.target.position}`;
     } else if (game.phase === 'power' && game.power === 'swap') {
-      title = `${partner} is choosing two cards to swap.`;
-      copy = 'One card from each hand. Watch the numbered spots.';
+      title = `${partner} is swapping`;
     }
   } else if (game.phase === 'turn') {
-    title = game.caller !== null ? 'Your FINAL turn. Draw a card.' : 'Your turn. Draw a card.';
-    copy = 'Choose Mystery pile or Discard.';
+    title = game.caller !== null ? 'Final turn \u00b7 draw' : 'Your turn \u00b7 draw';
     if (game.caller === null) {
-      actions.append(button('Call Cabo', () => confirm('Feeling quietly confident?',
+      actions.append(button('Cabo', () => confirm('Feeling quietly confident?',
         `${partner} gets one final turn. If your hand is lowest or tied lowest, you score zero. Otherwise, your hand scores 10 extra points.`,
         'Call Cabo!', () => act({ type: 'cabo' })), 'secondary', !available(), 'cabo'));
     }
@@ -589,39 +633,58 @@ function renderMove() {
     const chosen = game.hands[me].filter(slot => selected.has(slot.id));
     const positions = chosen.map(slot => slot.position || game.hands[me].indexOf(slot) + 1);
     const position = positions[0];
-    title = chosen.length ? `New ${game.drawn.value} \u2192 slot ${position}${chosen.length > 1 ? ' if matched' : ''}.` :
-      game.drawSource === 'discard' ? `Drawn ${game.drawn.value}. Select cards to replace.` :
-        `Drawn ${game.drawn.value}. Replace${game.drawn.ability ? ', discard or use its power' : ' or discard'}.`;
-    copy = chosen.length > 1
-      ? `Slots ${positions.join(', ')} must match. New card goes in slot ${position}; the other selected spots clear.`
-      : game.drawSource === 'discard' ? 'From Discard. Replace a card or matching group; it stays face up.' :
-        'From Mystery pile. Replace, discard, or use its power.';
-    add(selected.size > 1 ? `Trade ${selected.size} matching cards` : selected.size ? 'Replace this card' : 'Tap your cards to replace',
+    title = chosen.length ? `${game.drawn.value} \u2192 slot ${position}${chosen.length > 1 ? ' if matched' : ''}` :
+      `Drawn ${game.drawn.value} \u00b7 select cards`;
+    add(selected.size > 1 ? `Trade ${selected.size}` : 'Replace',
       { type: 'exchange', slots: [...selected] }, 'primary', selected.size === 0, 'exchange');
     if (game.drawSource === 'deck') {
       if (game.drawn.ability) {
-        const names = { peek: 'Peek at yours', spy: 'Spy on theirs', swap: 'Use blind swap' };
+        const names = { peek: 'Discard & Peek', spy: 'Discard & Spy', swap: 'Discard & Swap' };
         add(names[game.drawn.ability], { type: 'power' }, 'lilac', false, 'power');
       }
       add('Discard', { type: 'discard' }, 'secondary', false, 'discard');
     }
     if (selected.size > 1) {
-      const next = Math.max(...game.hands[me].map((slot, index) => slot.position || index + 1)) + 1;
-      actions.append(element('p', `If not matched: new card \u2192 slot ${next}; selected cards stay face up${selected.size >= 3 && game.deckCount > 0 ? `; penalty \u2192 slot ${next + 1}` : ''}.`, 'hint'));
+      const added = selected.size >= 3 && game.deckCount > 0 ? 2 : 1;
+      actions.append(element('p', `Mismatch: +${added} card${added === 1 ? '' : 's'}; picks turn face up.`, 'hint'));
     }
   } else if (game.power === 'swap') {
-    title = 'Swap: select one card from each hand.';
-    copy = 'The two cards trade places without a peek.';
-    add('Swap these two', { type: 'swap', own: swapOwn, other: swapOther }, 'primary', !swapOwn || !swapOther, 'swap');
-    add('Skip power', { type: 'done' }, 'secondary', false, 'done');
+    const own = game.hands[me].find(slot => slot.id === swapOwn);
+    const other = game.hands[1 - me].find(slot => slot.id === swapOther);
+    title = !own ? 'Swap 1/2 \u00b7 pick yours' : !other
+      ? `Swap 2/2 \u00b7 pick ${partner}'s`
+      : `Your ${own.position} \u2194 ${partner}'s ${other.position}`;
+    add('Swap', { type: 'swap', own: swapOwn, other: swapOther }, 'primary', !swapOwn || !swapOther, 'swap');
+    add('Skip', { type: 'done' }, 'secondary', false, 'done');
   } else {
-    title = game.hasReveal ? 'Remember this card. Then end your turn.' :
-      game.power === 'peek' ? 'Peek: tap one of your cards.' : `Spy: tap one of ${partner}'s cards.`;
-    copy = 'Only you see the number. Both players see which slot you inspect.';
-    add(game.hasReveal ? 'Remembered \u00b7 end turn' : 'Skip power', { type: 'done' },
+    title = game.hasReveal ? 'Remember it?' :
+      game.power === 'peek' ? 'Peek \u00b7 pick yours' : `Spy \u00b7 pick ${partner}'s`;
+    add(game.hasReveal ? 'Done' : 'Skip', { type: 'done' },
       game.hasReveal ? 'primary' : 'secondary', false, 'done');
   }
-  prompt.replaceChildren(element('h2', title), element('p', copy));
+  const canClear = mine && (game.phase === 'drawn' && selected.size ||
+    game.phase === 'power' && game.power === 'swap' && (swapOwn || swapOther));
+  if (canClear) {
+    const clear = button('Clear', clearSelection, 'text-button', !available(), 'clear-selection');
+    clear.setAttribute('aria-label', 'Clear selection');
+    actions.append(clear);
+  }
+  prompt.replaceChildren(element('h2', title));
+  if (game.phase === 'peek') prompt.append(readiness(game.ready, 'peeking', 'peek-readiness'));
+  actions.hidden = !actions.children.length;
+}
+
+function readiness(ready, waiting, id) {
+  const row = element('div', undefined, 'readiness');
+  row.id = id;
+  row.setAttribute('role', 'status');
+  for (const seat of [state.room.you, 1 - state.room.you]) {
+    const player = state.room.players[seat];
+    const status = !player.connected ? 'reconnecting' : ready[seat] ? 'ready' : waiting;
+    row.append(element('span', `${seat === state.room.you ? 'You' : player.name}: ${status}`,
+      ready[seat] && player.connected ? 'is-ready' : ''));
+  }
+  return row;
 }
 
 function resultWinners(game) {
@@ -720,6 +783,7 @@ function renderResults() {
   }
   table.append(tbody); scroll.append(table); history.append(scroll);
   const waiting = game.nextReady[me];
+  container.append(readiness(game.nextReady, 'deciding', 'round-readiness'));
   container.append(button(waiting ? 'Ready \u2665 Waiting for your partner...' : game.phase === 'finished' ? 'Another little match?' : 'Ready for our next round?',
     () => act({ type: 'next' }), 'primary', !available() || waiting, 'next'));
   container.append(element('p', finished
@@ -778,6 +842,7 @@ function renderLobby() {
 
 function render() {
   camera.update(state, connected);
+  updateTurnTitle();
   const focus = document.activeElement?.dataset.focus;
   document.body.classList.toggle('playing', Boolean(state?.game));
   $('welcome').hidden = Boolean(state);
@@ -916,6 +981,7 @@ socket.on('connect_error', () => {
 });
 socket.on('table', next => { table = next; render(); });
 socket.on('state', next => {
+  const previous = state;
   const layout = tableLayout();
   const moves = prepareTableFeedback(next);
   const game = next.game;
@@ -926,12 +992,13 @@ socket.on('state', next => {
   photos.retain([...(game?.album || next.album || []), ...(game?.nextAlbum || [])]);
   render();
   presentTableFeedback(moves, layout);
+  presentTurnCue(previous);
   const resultKey = game?.result ? `${game.roundId}-${game.phase}` : '';
   if (resultKey && announcedResult !== resultKey) {
     announcedResult = resultKey;
     presentResult(game);
     if (resultWinners(game).includes(next.room.you)) {
-      celebrate(); playTone(true);
+      celebrate(); playTone('result');
     }
   }
 });

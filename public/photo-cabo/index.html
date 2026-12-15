@@ -74,10 +74,12 @@
       <section class="middle" aria-label="Card piles"><div id="piles" class="piles"></div><p id="table-feedback" class="table-feedback" role="status" aria-atomic="true" hidden></p></section>
       <section class="hand-section own-section" aria-label="Your cards">
         <div id="cabo-status" class="cabo-status" hidden></div>
-        <div id="prompt" class="prompt" aria-live="polite"></div>
+        <div id="turn-controls" class="turn-controls">
+          <div id="prompt" class="prompt" aria-live="polite"></div>
+          <div id="actions" class="actions" hidden></div>
+        </div>
         <div id="own-label" class="hand-label"></div><div id="own-hand" class="hand"></div>
       </section>
-      <div id="actions" class="actions"></div>
       <p class="table-footer">Your photos, your little secrets. <button id="leave-game" class="text-button">Leave table</button><br>15 minutes without a move resets the table.</p>
     </section>
   </main>
