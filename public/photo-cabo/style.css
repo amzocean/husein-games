@@ -242,6 +242,7 @@ th, td { padding: 8px 5px; border-bottom: 1px solid var(--line); text-align: cen
 .romantic-result { position: fixed; bottom: max(24px, env(safe-area-inset-bottom)); inset-inline: 0; width: min(86vw, 340px); margin-inline: auto; padding: 18px 20px; border: 2px solid #d5a5b6; border-radius: 24px; background: linear-gradient(135deg, #fff0f4, #fffaf4); box-shadow: 0 8px 30px #a53d632b; color: var(--rose); text-align: center; pointer-events: none; z-index: 30; animation: romantic-arrive .3s ease-out; }
 .romantic-emoji { display: block; font-size: clamp(2.2rem, 9vw, 3rem); line-height: 1.3; margin-bottom: 5px; }
 .romantic-result strong { display: block; font: 500 1.65rem Georgia, "Times New Roman", serif; }
+.romantic-result .romantic-anniversary { display: block; margin-top: 6px; font: italic 500 1rem Georgia, "Times New Roman", serif; }
 .playing .home-link { display: none; }
 .playing .topbar { padding: 10px 16px 3px; }
 .playing nav { gap: 2px; }

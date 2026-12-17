@@ -248,6 +248,28 @@ curtains and can also be controlled from the top bar.
 For visual review of a specific opened moment, add `&open=1&step=1` through
 `&open=1&step=4`.
 
+### December 18 Anniversary Ritual
+
+On `2026-12-18` (the **device-local** calendar date, not UTC), the shared layer in
+`public/anniversary/` (`anniversary.js` + `anniversary.css`) celebrates the 4th anniversary.
+Before and after that day it does nothing. Gameplay is never changed.
+
+- **Landing page** (`data-launch="true"`): a starry, sealed-envelope launch that plays the
+  Valentine music when opened. Scenes: a "days of us" counter with three `/birthday-wishes/`
+  polaroids, then the daily ritual (Photo Tiles → Better Half → Photo Cabo) with progress
+  checkmarks. The three ritual cards move to the top with "Ritual · N" tags. After the first view
+  in a session, the page opens directly, and a "💞 Our Anniversary" button reopens the launch.
+- **Games**: a short "Happy 4th Anniversary" toast, a soft rose edge glow, and drifting hearts.
+- **Love notes**: a note card with heart bursts appears when Photo Tiles is revealed, when all
+  three Better Half words are solved, and when a Photo Cabo match finishes. Each card shows
+  ritual progress (stored in `localStorage`) and links to the next game. Cabo's romantic result
+  overlay also says "Happy 4th anniversary 💞".
+- Games integrate with a single guarded call: `window.Anniversary?.complete('tiles' | 'words' | 'cabo')`.
+- Note text lives in `NOTES` at the top of `anniversary.js`.
+
+Preview on any day with `?anniversary=preview` on any page. The setting persists for the tab, so
+you can navigate between games. `?anniversary=off` clears it.
+
 ---
 
 ## 6. Known Issues & Limitations

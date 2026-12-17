@@ -1,0 +1,196 @@
+/* 4th Anniversary layer — shared by the landing page, Photo Tiles, Better Half and Photo Cabo.
+   Everything is prefixed `anniv-` and is pointer-transparent unless it is an interactive overlay. */
+
+:root {
+  --anniv-rose: #d9577f;
+  --anniv-blush: #ffd3df;
+  --anniv-gold: #f3cf7a;
+  --anniv-ink: #3a1626;
+  --anniv-night: #1d0b19;
+}
+
+/* ── Ambient touches (games) ── */
+.anniv-glow {
+  position: fixed; inset: 0; z-index: 40; pointer-events: none;
+  box-shadow: inset 0 0 38px rgba(217, 87, 127, 0.22);
+  animation: annivGlow 5s ease-in-out infinite alternate;
+}
+@keyframes annivGlow { from { opacity: 0.55; } to { opacity: 1; } }
+
+.anniv-drift {
+  position: fixed; bottom: -30px; z-index: 41; pointer-events: none;
+  font-size: var(--size, 14px); opacity: 0;
+  animation: annivDrift var(--dur, 9s) ease-in forwards;
+}
+@keyframes annivDrift {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.55; }
+  100% { transform: translate(var(--sway, 20px), -105vh) rotate(var(--spin, 30deg)); opacity: 0; }
+}
+
+.anniv-toast {
+  position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; z-index: 9990;
+  transform: translate(-50%, -140%);
+  padding: 9px 18px; border-radius: 999px;
+  background: linear-gradient(135deg, #fff4f7, #ffe1ea);
+  border: 1px solid rgba(217, 87, 127, 0.35);
+  box-shadow: 0 8px 28px rgba(140, 30, 70, 0.22);
+  color: var(--anniv-ink); font: 600 0.85rem/1.2 'Playfair Display', Georgia, serif;
+  white-space: nowrap; pointer-events: none;
+  transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.anniv-toast.show { transform: translate(-50%, 0); }
+.anniv-toast small { display: block; text-align: center; font: 500 0.7rem/1.4 Inter, system-ui, sans-serif; color: #9b4565; }
+
+.anniv-burst {
+  position: fixed; z-index: 10001; pointer-events: none;
+  font-size: var(--size, 18px);
+  animation: annivBurst var(--dur, 1.6s) cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+}
+@keyframes annivBurst {
+  0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1) rotate(var(--spin, 0deg)); opacity: 0; }
+}
+
+/* ── Love-note card (game completions) ── */
+.anniv-note {
+  position: fixed; inset: 0; z-index: 10000;
+  display: grid; place-items: center; padding: 20px;
+  background: rgba(40, 10, 28, 0.45); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+  opacity: 0; transition: opacity 0.4s ease;
+}
+.anniv-note.show { opacity: 1; }
+.anniv-note-card {
+  position: relative; width: min(360px, 100%);
+  padding: 34px 26px 24px; border-radius: 22px; text-align: center;
+  background: radial-gradient(circle at 50% 0%, #fff 0%, #fff6f8 55%, #ffe9ef 100%);
+  border: 1px solid rgba(243, 207, 122, 0.8);
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.5), 0 24px 60px rgba(70, 10, 40, 0.35);
+  color: var(--anniv-ink);
+  transform: translateY(24px) scale(0.94); transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.anniv-note.show .anniv-note-card { transform: none; }
+.anniv-note-seal {
+  position: absolute; top: -26px; left: 50%; transform: translateX(-50%);
+  width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #f08aa8, #b8325c);
+  box-shadow: 0 6px 16px rgba(150, 30, 70, 0.4); font-size: 22px;
+}
+.anniv-note-kicker { font: 600 0.68rem/1 Inter, system-ui, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #b14b70; }
+.anniv-note h2 { margin: 10px 0 10px; font: 700 1.45rem/1.2 'Playfair Display', Georgia, serif; }
+.anniv-note p { margin: 0; font: 400 0.98rem/1.55 'Playfair Display', Georgia, serif; font-style: italic; color: #5d2a41; }
+.anniv-note-sign { margin-top: 14px; font: 600 0.95rem/1 'Playfair Display', Georgia, serif; color: var(--anniv-rose); }
+.anniv-note-progress { display: flex; justify-content: center; gap: 8px; margin: 18px 0 4px; }
+.anniv-note-progress span {
+  font: 500 0.7rem/1 Inter, system-ui, sans-serif; padding: 6px 9px; border-radius: 999px;
+  background: #f6e3ea; color: #9b6a7e;
+}
+.anniv-note-progress span.done { background: var(--anniv-rose); color: #fff; }
+.anniv-btn {
+  margin-top: 16px; padding: 11px 22px; border: 0; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(135deg, #e46a90, #b8325c); color: #fff;
+  font: 600 0.92rem/1 Inter, system-ui, sans-serif; text-decoration: none; display: inline-block;
+  box-shadow: 0 8px 20px rgba(184, 50, 92, 0.35);
+}
+.anniv-btn.ghost { background: transparent; color: inherit; box-shadow: none; border: 1px solid currentColor; opacity: 0.85; }
+.anniv-note .anniv-btn.ghost { color: #8a3a5c; opacity: 1; }
+
+/* ── Landing page launch ── */
+body.anniv-locked { overflow: hidden; }
+.anniv-launch {
+  position: fixed; inset: 0; z-index: 9995; overflow: hidden;
+  color: #fff3f6; text-align: center;
+  background:
+    radial-gradient(ellipse at 50% 115%, rgba(217, 87, 127, 0.55), transparent 60%),
+    radial-gradient(ellipse at 50% -10%, rgba(243, 207, 122, 0.18), transparent 55%),
+    linear-gradient(180deg, #120612 0%, var(--anniv-night) 55%, #3a1028 100%);
+  transition: opacity 0.7s ease, visibility 0.7s;
+}
+.anniv-launch.closed { opacity: 0; visibility: hidden; }
+.anniv-star {
+  position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff;
+  animation: annivTwinkle var(--tw, 3s) ease-in-out var(--td, 0s) infinite alternate;
+}
+@keyframes annivTwinkle { from { opacity: 0.15; } to { opacity: 0.9; } }
+
+.anniv-launch-music {
+  position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; z-index: 3;
+  padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08); color: inherit; font: 500 0.78rem/1 Inter, system-ui, sans-serif; cursor: pointer;
+}
+.anniv-scene {
+  position: absolute; inset: 0; z-index: 2; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: max(60px, env(safe-area-inset-top)) 24px max(36px, env(safe-area-inset-bottom));
+  opacity: 0; visibility: hidden; transform: translateY(18px);
+  transition: opacity 0.8s ease, transform 0.8s ease, visibility 0.8s;
+}
+.anniv-scene.active { opacity: 1; visibility: visible; transform: none; }
+.anniv-kicker { font: 600 0.72rem/1 Inter, system-ui, sans-serif; letter-spacing: 0.24em; text-transform: uppercase; color: var(--anniv-gold); }
+.anniv-launch h1 {
+  margin: 14px 0 10px; font: 700 clamp(2rem, 8vw, 3.4rem)/1.1 'Playfair Display', Georgia, serif;
+  background: linear-gradient(180deg, #fff, var(--anniv-blush)); -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: 0 0 40px rgba(255, 180, 205, 0.25);
+}
+.anniv-launch .anniv-lede { max-width: 420px; margin: 0 auto; font: 400 1.05rem/1.6 'Playfair Display', Georgia, serif; font-style: italic; color: #f6d5df; }
+
+.anniv-seal-btn {
+  margin-top: 34px; width: 116px; height: 116px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; font-size: 46px; color: #fff;
+  background: radial-gradient(circle at 35% 30%, #f392b0, #a3264f 70%);
+  box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.06), 0 0 60px rgba(217, 87, 127, 0.65);
+  animation: annivPulse 1.8s ease-in-out infinite;
+}
+@keyframes annivPulse { 50% { transform: scale(1.07); box-shadow: 0 0 0 14px rgba(255, 255, 255, 0.04), 0 0 90px rgba(217, 87, 127, 0.85); } }
+.anniv-seal-label { margin-top: 14px; font: 500 0.85rem/1 Inter, system-ui, sans-serif; color: #f3bfd0; }
+
+.anniv-counter { margin: 10px 0 2px; font: 700 clamp(3rem, 15vw, 5rem)/1 'Playfair Display', Georgia, serif; color: var(--anniv-gold); font-variant-numeric: tabular-nums; }
+.anniv-counter-label { font: 500 0.82rem/1 Inter, system-ui, sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #f3bfd0; }
+
+.anniv-polaroids { position: relative; width: 260px; height: 190px; margin: 26px auto 22px; }
+.anniv-polaroid {
+  position: absolute; left: 50%; top: 0; width: 130px; padding: 7px 7px 22px; background: #fffaf6; border-radius: 4px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%) rotate(var(--rot)) translateX(var(--off)); transform-origin: 50% 120%;
+  opacity: 0; animation: annivDeal 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) var(--delay) forwards;
+}
+.anniv-polaroid img { display: block; width: 100%; height: 140px; object-fit: cover; border-radius: 2px; }
+@keyframes annivDeal { from { opacity: 0; transform: translateX(-50%) translateY(60px) rotate(0deg); } to { opacity: 1; } }
+
+.anniv-ritual { display: grid; gap: 12px; width: min(360px, 100%); margin: 26px auto 8px; text-align: left; }
+.anniv-ritual a {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; text-decoration: none; color: inherit;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 220, 230, 0.18);
+  opacity: 0; transform: translateX(-16px); animation: annivSlide 0.6s ease var(--delay) forwards;
+}
+@keyframes annivSlide { to { opacity: 1; transform: none; } }
+.anniv-ritual-num {
+  flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid var(--anniv-gold); color: var(--anniv-gold); font: 700 0.95rem/1 'Playfair Display', Georgia, serif;
+}
+.anniv-ritual a.done .anniv-ritual-num { background: var(--anniv-gold); color: var(--anniv-night); }
+.anniv-ritual strong { display: block; font: 600 1rem/1.3 'Playfair Display', Georgia, serif; }
+.anniv-ritual small { display: block; font: 400 0.8rem/1.35 Inter, system-ui, sans-serif; color: #e9b9c9; }
+.anniv-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }
+.anniv-launch .anniv-actions .anniv-btn.ghost { color: #f6d5df; }
+
+.anniv-reopen {
+  position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 9980;
+  padding: 10px 16px; border-radius: 999px; border: 0; cursor: pointer;
+  background: linear-gradient(135deg, #e46a90, #b8325c); color: #fff;
+  font: 600 0.85rem/1 Inter, system-ui, sans-serif; box-shadow: 0 8px 22px rgba(184, 50, 92, 0.4);
+}
+.anniv-reopen[hidden] { display: none; }
+
+body.anniv-landing .game-card.anniv-ritual-card { position: relative; border-color: rgba(217, 87, 127, 0.55); box-shadow: 0 6px 22px rgba(217, 87, 127, 0.22); }
+.anniv-card-tag {
+  position: absolute; top: -10px; right: 12px; padding: 5px 10px; border-radius: 999px;
+  background: linear-gradient(135deg, #e46a90, #b8325c); color: #fff;
+  font: 600 0.68rem/1 Inter, system-ui, sans-serif; letter-spacing: 0.04em; box-shadow: 0 4px 12px rgba(184, 50, 92, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anniv-glow, .anniv-star, .anniv-seal-btn { animation: none; }
+  .anniv-drift, .anniv-burst { display: none; }
+}

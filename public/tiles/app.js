@@ -181,6 +181,7 @@ function showWin() {
     winBanner.classList.add('visible');
     spawnHearts();
     showVoiceNoteButton();
+    if (window.Anniversary?.active) setTimeout(() => window.Anniversary.complete('tiles'), 1400);
   });
 }
 

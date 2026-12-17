@@ -24,6 +24,7 @@ let swapOther = null;
 let announcedResult = '';
 let romanticResult = '';
 let romanticTimer = null;
+let anniversaryNoteRound = null;
 let confirmAction = null;
 let feedbackRound = '';
 let seenMove = 0;
@@ -717,6 +718,7 @@ function presentRomanticResult(game) {
   } else emoji.setAttribute('aria-hidden', 'true');
   $('romantic-result').append(emoji);
   if (!won) $('romantic-result').append(element('strong', 'Sorry baby'));
+  if (window.Anniversary?.active) $('romantic-result').append(element('small', 'Happy 4th anniversary 💞', 'romantic-anniversary'));
   $('romantic-result').hidden = false;
   romanticTimer = setTimeout(hideRomanticResult, 4500);
 }
@@ -732,6 +734,10 @@ function presentResult(game) {
     $('results').scrollIntoView({ behavior: reducedMotion() ? 'instant' : 'smooth', block: 'start' });
     $('results-title').focus({ preventScroll: true });
     presentRomanticResult(game);
+    if (game.phase === 'finished' && window.Anniversary?.active && anniversaryNoteRound !== game.roundId) {
+      anniversaryNoteRound = game.roundId;
+      setTimeout(() => window.Anniversary.complete('cabo'), 4800);
+    }
   });
 }
 

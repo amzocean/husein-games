@@ -322,6 +322,10 @@ function submitGuess(puzzle, round) {
     round.solved = true;
     status.textContent = 'You found it!';
     celebrate();
+    if (window.Anniversary?.active) {
+      window.Anniversary.hearts(innerWidth / 2, innerHeight * 0.35, 18);
+      if (state.rounds.every(item => item.solved)) setTimeout(() => window.Anniversary.complete('words'), 1800);
+    }
   } else {
     status.textContent = 'Not quite—use the new clues and try again.';
   }
