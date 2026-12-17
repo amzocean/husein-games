@@ -254,12 +254,20 @@ On `2026-12-18` (the **device-local** calendar date, not UTC), the shared layer 
 `public/anniversary/` (`anniversary.js` + `anniversary.css`) celebrates the 4th anniversary.
 Before and after that day it does nothing. Gameplay is never changed.
 
-- **Landing page** (`data-launch="true"`): a starry, sealed-envelope launch that plays the
-  Valentine music when opened. Scenes: a "days of us" counter with three `/birthday-wishes/`
-  polaroids, then the daily ritual (Photo Tiles → Better Half → Photo Cabo) with progress
-  checkmarks. The three ritual cards move to the top with "Ritual · N" tags. After the first view
-  in a session, the page opens directly, and a "💞 Our Anniversary" button reopens the launch.
-- **Games**: a short "Happy 4th Anniversary" toast, a soft rose edge glow, and drifting hearts.
+- **Landing page** (`data-launch="true"`): a "moonlit winter night" launch (midnight navy,
+  silver, candle-gold, snow), deliberately distinct from the birthday gala. Tapping the moon
+  starts an original synthesized music-box waltz (Web Audio). If `public/anniversary/music.mp3`
+  exists, it plays instead. Scenes: a "days of us" counter with four "Year one–four" keepsake
+  photos picked at random from the Photo Cabo manifest, then the daily ritual (Photo Tiles →
+  Better Half → Photo Cabo) with progress checkmarks. The three ritual cards move to the top with
+  "Ritual · N" tags. After the first view in a session, the page opens directly, and a
+  "🌙 Our Anniversary" button reopens the launch.
+- **Games**: a short "Happy 4th Anniversary" toast, a soft edge glow, and drifting snow.
+- **Better Half sentences**: for the UTC `2026-12-18` puzzle set (LEAFY, MOCHA, NINTH), custom
+  sentences from `public/love-in-one/anniversary-sentences.js` replace the usual ones. Their
+  voice audio is `public/audio/anniversary/2026-12-18-<0|1|2>.mp3`, generated with
+  `node tools/generate-anniversary-tts.js` (needs `FISH_AUDIO_API_KEY` and `FISH_AUDIO_VOICE_ID`).
+  "Hear it" is hidden if the file is missing.
 - **Love notes**: a note card with heart bursts appears when Photo Tiles is revealed, when all
   three Better Half words are solved, and when a Photo Cabo match finishes. Each card shows
   ritual progress (stored in `localStorage`) and links to the next game. Cabo's romantic result

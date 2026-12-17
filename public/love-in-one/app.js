@@ -1,5 +1,6 @@
 import { VALID_WORDS } from './words.js';
 import { PUZZLES } from './puzzles.js';
+import { ANNIVERSARY_SENTENCES } from './anniversary-sentences.js';
 
 const WORD_SET = new Set(VALID_WORDS.map(word => word.toUpperCase()));
 for (const puzzle of PUZZLES) {
@@ -264,13 +265,25 @@ function renderAnswer(puzzle, round) {
 
   answerWord.textContent = puzzle.answer;
   answerDefinition.textContent = puzzle.definition;
-  answerSentence.textContent = `“${puzzle.sentence}”`;
 
   // Set up audio playback: calculate absolute puzzle index in the 300-puzzle array
   const dayIndex = getDayIndex(dateKey);
   const puzzleIndex = dayIndex * 3 + state.current;
-  answerAudio.src = `/audio/sentence-${puzzleIndex}.mp3`;
-  playAudioBtn.style.display = 'block';
+  const anniversarySentence = window.Anniversary?.active ? ANNIVERSARY_SENTENCES[dateKey]?.[state.current] : null;
+  if (anniversarySentence) {
+    answerSentence.textContent = `“${anniversarySentence}”`;
+    const src = `/audio/anniversary/${dateKey}-${state.current}.mp3`;
+    answerAudio.src = src;
+    // Hide "Hear it" until this sentence's recording is confirmed, so audio never mismatches the text.
+    playAudioBtn.style.display = 'none';
+    fetch(src, { method: 'HEAD' }).then(res => {
+      if (res.ok && answerAudio.src.endsWith(src)) playAudioBtn.style.display = 'block';
+    }).catch(() => {});
+  } else {
+    answerSentence.textContent = `“${puzzle.sentence}”`;
+    answerAudio.src = `/audio/sentence-${puzzleIndex}.mp3`;
+    playAudioBtn.style.display = 'block';
+  }
 
   const solvedCount = state.rounds.filter(item => item.solved).length;
   nextButton.textContent = solvedCount === 3 ? 'See today\'s words again' : 'Next word';
