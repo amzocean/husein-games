@@ -3765,6 +3765,16 @@ function renderBg(attr) {
       return renderShowTexture('M22 18V31H35 M65 18H78V31 M22 69V82H35 M65 82H78V69 M42 24H48 M53 76H59 M28 45V51 M72 45V51', c, o);
     case 'morealbum-negative-gutters':
       return renderShowTexture('M12 34H88 M12 40H88 M12 67H88 M12 73H88 M31 14V27 M37 47V60 M61 14V27 M67 47V60 M25 80V88 M72 80V88', c, o);
+    case 'foreverbegan-wall-lattice':
+      return renderShowTexture('M12 31L31 12 M12 69L69 12 M31 88L88 31 M69 88L88 69 M31 12L88 69 M12 31L69 88 M12 69L31 88 M69 12L88 31', c, o);
+    case 'foreverbegan-velvet-pile':
+      return renderShowTexture('M20 18V24 M34 26V32 M48 18V24 M62 26V32 M76 18V24 M27 44V50 M41 52V58 M55 44V50 M69 52V58 M20 70V76 M34 78V84 M48 70V76 M62 78V84 M76 70V76', c, o);
+    case 'foreverbegan-carpet-chevrons':
+      return renderShowTexture('M14 28L20 22L26 28 M32 28L38 22L44 28 M50 28L56 22L62 28 M68 28L74 22L80 28 M23 53L29 47L35 53 M41 53L47 47L53 53 M59 53L65 47L71 53 M14 78L20 72L26 78 M32 78L38 72L44 78 M50 78L56 72L62 78 M68 78L74 72L80 78', c, o);
+    case 'foreverbegan-sequin-zigzag':
+      return renderShowTexture('M12 30L22 22L32 30L42 22L52 30L62 22L72 30L82 22L88 26 M12 60L22 52L32 60L42 52L52 60L62 52L72 60L82 52L88 56 M12 84L22 78L32 84L42 78L52 84L62 78L72 84L82 78L88 81', c, o);
+    case 'foreverbegan-filigree-vines':
+      return renderShowTexture('M14 80Q30 50 50 56Q70 62 86 22 M24 63Q20 55 27 52 M40 56Q38 48 45 47 M63 58Q66 50 73 52 M76 40Q82 36 80 30 M14 30Q28 18 44 24', c, o);
 
     default: return '';
   }
@@ -4979,6 +4989,12 @@ function renderRing(attr) {
       return renderDramaFrame('M8 12L20 7L32 12L44 7 M56 7L68 12L80 7L92 12 M8 12V88L20 93L32 88L44 93 M56 93L68 88L80 93L92 88V12 M12 29L19 26V72L12 75 M88 29L81 26V72L88 75', c);
     case 'morealbum-binder-spine':
       return renderDramaFrame('M18 8H91V92H18Z M27 8V92 M19 25H9Q3 30 9 35H19 M19 46H9Q3 51 9 56H19 M19 67H9Q3 72 9 77H19 M42 9V17 M75 9V17 M42 83V91 M75 83V91', c);
+    case 'foreverbegan-throne-arch':
+      return renderDramaFrame('M9 92V40Q9 8 50 8Q91 8 91 40V92H9 M17 40Q17 16 50 16Q83 16 83 40 M36 10L33 4 M50 8V3 M64 10L67 4 M9 66H17 M83 66H91', c);
+    case 'foreverbegan-collar-band':
+      return renderDramaFrame('M7 8H33L50 27L67 8H93V92H7Z M40 8L50 19L60 8 M13 34V40 M13 47V53 M13 60V66 M87 34V40 M87 47V53 M87 60V66', c);
+    case 'foreverbegan-scallop-hem':
+      return renderDramaFrame('M7 80V7H93V80 M7 80Q14 92 21 80Q28 92 36 80Q43 92 50 80Q57 92 64 80Q71 92 79 80Q86 92 93 80 M30 14L35 19L40 14L45 19L50 14L55 19L60 14L65 19L70 14', c);
 
     default: return '';
   }
@@ -6931,6 +6947,18 @@ function renderShape(attr) {
         'M30 51L38 40L46 45L50 40L55 49 M43 61L51 52L58 59L63 55L67 63 M42 73L62 76', c, o);
     case 'morealbum-selfie-phone':
       return `<g opacity="${o}"><path d="M34 18H66Q73 18 73 25V77Q73 84 66 84H34Q27 84 27 77V25Q27 18 34 18Z M33 29H67V72H33Z" fill="${c}" fill-rule="evenodd"/><circle cx="43" cy="47" r="4.5" fill="${c}"/><circle cx="58" cy="47" r="4.5" fill="${c}"/><path d="M36 64Q36 54 43 54Q50 54 50 64Z M51 64Q51 54 58 54Q65 54 65 64Z" fill="${c}"/><path d="M45 23H55 M46 78H54" stroke="#fffaf4" stroke-width="2.4" stroke-linecap="round"/></g>`;
+    case 'foreverbegan-twin-thrones':
+      return renderDramaIllustration('M18 82V46Q18 24 33 24Q48 24 48 46V82Z M24 60V47Q24 32 33 32Q42 32 42 47V60Z M52 82V46Q52 24 67 24Q82 24 82 46V82Z M58 60V47Q58 32 67 32Q76 32 76 47V60Z',
+        'M18 68H48 M52 68H82 M25 75V82 M41 75V82 M59 75V82 M75 75V82 M33 26V30 M67 26V30', c, o);
+    case 'foreverbegan-maang-tikka':
+      return renderDramaIllustration('M47 16H53V34H47Z M50 34Q60 34 60 44Q60 53 50 54Q40 53 40 44Q40 34 50 34Z M50 56L62 68Q62 82 50 84Q38 82 38 68Z',
+        'M50 38V50 M44 44H56 M44 69Q50 75 56 69 M50 62V66 M50 74V79', c, o);
+    case 'foreverbegan-mehndi-hand':
+      return `<g transform="translate(6 0)">` + renderDramaIllustration('M33 50H67V64Q67 84 50 84Q33 84 33 64Z M33 50V31Q33 26 37 26Q41.5 26 41.5 31V50Z M42 50V24Q42 19 46 19Q50 19 50 24V50Z M50.5 50V26Q50.5 21 54.5 21Q58.5 21 58.5 26V50Z M59 50V34Q59 29 63 29Q67 29 67 34V50Z M33 57L24 48Q20 44 24 41Q27 39 30 42L33 46Z',
+        'M44 66Q50 56 56 66Q50 76 44 66 M50 61V71 M36 38H39 M45 32H48 M53 34H56 M61 41H65 M41 79Q50 82 59 79', c, o) + `</g>`;
+    case 'foreverbegan-number-four':
+      return renderDramaIllustration('M52 18H66V54H75V65H66V82H53V65H25V54Z M53 54V36L39 54Z',
+        'M59.5 24V48 M59.5 70V77 M31 59.5H48 M69 59.5H71', c, o);
 
     default: return '';
   }
@@ -8394,6 +8422,14 @@ function renderAccent(attr, motifScale = 1) {
         out += `<g transform="translate(${cx} ${cy})"><path d="M-6-7H2L6-3V7H-6Z" fill="${c}"/><path d="M1-7V-2H6 M-2 1L0-1V4 M-3 4H3" fill="none" stroke="#fffaf4" stroke-width="1.5"/></g>`; break;
       case 'morealbum-self-timer':
         out += `<g transform="translate(${cx} ${cy})" fill="none" stroke="${c}" stroke-width="2"><circle cx="0" cy="1" r="6"/><path d="M0-5V1L3 3 M-2-8H2 M5-5L7-7"/></g>`; break;
+      case 'foreverbegan-wall-star':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M0-8L2.5-5.5H5.5V-2.5L8 0L5.5 2.5V5.5H2.5L0 8L-2.5 5.5H-5.5V2.5L-8 0L-5.5-2.5V-5.5H-2.5Z" fill="${c}"/><circle cx="0" cy="0" r="2.5" fill="#fffaf4"/></g>`; break;
+      case 'foreverbegan-sequin-chevron':
+        out += `<g transform="translate(${cx} ${cy})"><path d="M-7-3L0 2L7-3V2L0 7L-7 2Z M-6-8L0-3.5L6-8V-4.5L0 0L-6-4.5Z" fill="${c}"/></g>`; break;
+      case 'foreverbegan-filigree-scroll':
+        out += `<g transform="translate(${cx} ${cy})" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"><path d="M-7 5Q-7-6 0-6Q5-6 4-1Q3 2 0 1 M7-5Q7 6 0 6Q-5 6-4 1Q-3-2 0-1"/></g>`; break;
+      case 'foreverbegan-henna-dots':
+        out += `<g transform="translate(${cx} ${cy})" fill="${c}"><circle cx="0" cy="-4.5" r="2.8"/><circle cx="-4.8" cy="3.5" r="2.8"/><circle cx="4.8" cy="3.5" r="2.8"/></g>`; break;
 
     }
     if (motifScale !== 1) out += '</g>';

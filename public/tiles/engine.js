@@ -786,6 +786,27 @@ const BIRTHDAY_THEMES = [
     accentShapes: ['fbday-confetti-badges', 'fbday-star-badges', 'fbday-heart-badges', 'fbday-candle-badges'],
     boardBg:      { pattern: 'fbday-cake-confetti', color: '#ff1f7a' },
   },
+  // 4th anniversary (Dec 18, 2026): drawn from the two-thrones photo, which is also that day's reveal.
+  {
+    name: 'Where Our Forever Began', emoji: '💍',
+    activeDate: '2026-12-18',
+    countdownMessage: 'Happy 4th Anniversary, Fatema 🤍',
+    revealPhoto: 'special/anniversary-2026-12-18.jpg',
+    showThemeName: true,
+    highContrast: true,
+    softIllustration: true,
+    palette: {
+      bg:     ['#F3CDD6', '#CED7EA', '#F1E3BD'],
+      ring:   ['#A3172C', '#2D4D86', '#7A5A00', '#24583E'],
+      shape:  ['#A3172C', '#2D4D86', '#7A5A00'],
+      accent: ['#A3172C', '#2D4D86', '#24583E'],
+    },
+    bgPatterns:   ['foreverbegan-wall-lattice', 'foreverbegan-velvet-pile', 'foreverbegan-carpet-chevrons', 'foreverbegan-sequin-zigzag', 'foreverbegan-filigree-vines'],
+    ringStyles:   ['foreverbegan-throne-arch', 'foreverbegan-collar-band', 'foreverbegan-scallop-hem'],
+    shapeNames:   ['foreverbegan-twin-thrones', 'foreverbegan-maang-tikka', 'foreverbegan-mehndi-hand', 'foreverbegan-number-four'],
+    accentShapes: ['foreverbegan-wall-star', 'foreverbegan-sequin-chevron', 'foreverbegan-filigree-scroll', 'foreverbegan-henna-dots'],
+    boardBg:      { pattern: 'foreverbegan-wall-lattice', color: '#8E99AE' },
+  },
 ];
 
 

@@ -258,11 +258,14 @@ Before and after that day it does nothing. Gameplay is never changed.
   silver, candle-gold, snow), deliberately distinct from the birthday gala. Tapping the moon
   starts an original synthesized music-box waltz (Web Audio). If `public/anniversary/music.mp3`
   exists, it plays instead. Scenes: a "days of us" counter with four "Year one–four" keepsake
-  photos picked at random from the Photo Cabo manifest, then the daily ritual (Photo Tiles →
+  photos (`public/anniversary/year-{one..four}.jpg`), then the daily ritual (Photo Tiles →
   Better Half → Photo Cabo) with progress checkmarks. The three ritual cards move to the top with
   "Ritual · N" tags. After the first view in a session, the page opens directly, and a
   "🌙 Our Anniversary" button reopens the launch.
 - **Games**: a short "Happy 4th Anniversary" toast, a soft edge glow, and drifting snow.
+- **Photo Tiles theme**: the scheduled theme "Where Our Forever Began" 💍 (UTC `2026-12-18`,
+  in `BIRTHDAY_THEMES`) draws on the two-thrones photo, includes a "4" tile, and reveals
+  `public/tiles/special/anniversary-2026-12-18.jpg` instead of the daily photo.
 - **Better Half sentences**: for the UTC `2026-12-18` puzzle set (LEAFY, MOCHA, NINTH), custom
   sentences from `public/love-in-one/anniversary-sentences.js` replace the usual ones. Their
   voice audio is `public/audio/anniversary/2026-12-18-<0|1|2>.mp3`, generated with

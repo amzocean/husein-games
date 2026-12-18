@@ -48,6 +48,8 @@ async function startNewGame() {
 
   // Generate and render new board
   const board = game.newGame();
+  // A scheduled theme (e.g. the anniversary) can bring its own reveal photo for the day.
+  if (board.theme && board.theme.revealPhoto) pendingPhotoURL = board.theme.revealPhoto;
   renderBoard(board, boardEl);
   renderThemeGuide(board, themeGuide);
   themeGuideLink.hidden = false;

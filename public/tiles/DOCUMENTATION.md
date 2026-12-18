@@ -1033,9 +1033,10 @@ The first approved reference implementation is `Stadium Stickers` in `engine.js`
 - `engine.js` exports a separate **`BIRTHDAY_THEMES`** array, structurally identical to a `THEMES` entry plus two extra fields:
   - `activeDate`: an exact `YYYY-MM-DD` string (UTC).
   - `countdownMessage`: short toast text shown alongside the theme name (optional).
+  - `revealPhoto`: optional relative path (e.g. `special/anniversary-2026-12-18.jpg`). `startNewGame()` in `app.js` uses it instead of the daily `/api/tiles/photo` pick. Keep these files in `special/`, not `photos/` or the manifest, so they never enter the daily rotation.
 - `BIRTHDAY_THEMES` themes are **never added to `THEMES`** and never participate in the random `Math.floor(Math.random() * THEMES.length)` pick. Only the current active themes belong to the normal rotation.
 - `getScheduledBirthdayTheme()` compares today's date against each `BIRTHDAY_THEMES[i].activeDate` using the **same UTC convention as the daily photo**: `new Date().toISOString().slice(0, 10)`. No timezone library, no local-time or Asia/Kolkata conversion — this keeps board theme and daily photo rotation on identical, predictable UTC-day boundaries.
-- `generateBoard()` checks the scheduled theme first: if today matches an `activeDate`, that theme is used for **every** board generated that day (including every "New Board" click) — it is deterministic, not random. Outside the 5 scheduled dates, `generateBoard()` falls back to the current `THEMES` random pick.
+- `generateBoard()` checks the scheduled theme first: if today matches an `activeDate`, that theme is used for **every** board generated that day (including every "New Board" click) — it is deterministic, not random. Outside the 6 scheduled dates, `generateBoard()` falls back to the current `THEMES` random pick.
 - Because they are date-gated rather than curated for permanent rotation, scheduled themes live in their own array instead of `THEMES`. This keeps `ARCHIVED_THEMES` (nonselectable, reference-only) conceptually separate from `BIRTHDAY_THEMES` (selectable, but only on their date).
 
 #### Current schedule (2026 — Fatema's Birthday Countdown)
@@ -1049,6 +1050,14 @@ The first approved reference implementation is `Stadium Stickers` in `engine.js`
 | 2026-09-06 | Fatema's Birthday 🎂 | Bold Sticker | "Happy Birthday, Fatema! 💖" |
 
 Before 2026-09-02 and after 2026-09-06, the board picks randomly among the current `THEMES` entries.
+
+#### 2026-12-18 — 4th Anniversary
+
+| UTC Date | Theme | Style | Toast message | Reveal photo |
+|---|---|---|---|---|
+| 2026-12-18 | Where Our Forever Began 💍 | Soft illustration, high contrast, title label | "Happy 4th Anniversary, Fatema 🤍" | `special/anniversary-2026-12-18.jpg` |
+
+Motifs come from the two-thrones photo it reveals: twin thrones, maang tikka, mehndi hand and a numeral **4** (shapes); throne arch, kurta collar and scalloped hem (rings); wall star, sequin chevron, filigree scroll and henna dots (accents). 10am IST on Dec 18 is 04:30 UTC on Dec 18, so the theme is active then.
 
 #### Toast behavior (app.js)
 

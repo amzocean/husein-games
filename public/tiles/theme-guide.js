@@ -171,6 +171,23 @@ const GUIDES = {
       'morealbum-self-timer': ['Ready when we are', 'A small timer dial and short release marks support the selfie idea. It does not claim that a timer or tripod was used for any particular photograph.'],
     },
   },
+  'Where Our Forever Began': {
+    intro: 'A one-day board for our 4th anniversary, December 18. Every motif comes from the picture hiding under today\'s tiles: Husein and Fatema side by side on two red velvet thrones with silver filigree arches, in front of a patterned wall. Clear the board to reveal it, four years on.',
+    background: 'Blush rose, wallpaper blue, and ivory gold tiles take their colours from her pink outfit, the patterned wall, and the gold embroidery. The faint diagonal lattice echoes the star-and-octagon wallpaper behind the thrones. The other textures (velvet pile, carpet chevrons, sequin zigzags, and filigree vines) are drawn from the same picture.',
+    elements: {
+      'foreverbegan-twin-thrones': ['Two thrones, side by side', 'Two arched seat backs stand next to each other, just like the pair of velvet thrones in the photo. One for each of us, never far apart.'],
+      'foreverbegan-maang-tikka': ['Her maang tikka', 'A short chain, a round setting, and a drop pendant, simplified from the small ornament visible at Fatema\'s parting.'],
+      'foreverbegan-mehndi-hand': ['Mehndi hands', 'An open hand with a henna motif in the palm and on the fingers, inspired by the mehndi on Fatema\'s hands as they rest on the throne.'],
+      'foreverbegan-number-four': ['Four years', 'A bold numeral 4 with filigree lines through it: four years of us, celebrated on December 18.'],
+      'foreverbegan-throne-arch': ['The throne arch', 'A tall rounded frame with an inner arch and three small rays, simplified from the silver filigree crowning each throne.'],
+      'foreverbegan-collar-band': ['His embroidered collar', 'A V-shaped neckline with a second inner V and stitched side bands, taken from the gold-edged placket on Husein\'s white kurta.'],
+      'foreverbegan-scallop-hem': ['Her scalloped hem', 'A scalloped lower edge and a small zigzag across the top, echoing the gold scallops and sequin chevrons on Fatema\'s outfit.'],
+      'foreverbegan-wall-star': ['A star from the wall', 'An eight-point star with a bright centre, lifted from the star-and-octagon wallpaper behind the thrones.'],
+      'foreverbegan-sequin-chevron': ['Sequin chevrons', 'Two stacked chevrons, like the rows of sequinned zigzags running across her skirt.'],
+      'foreverbegan-filigree-scroll': ['Silver scroll', 'A small S-shaped curl, like the scrolling silver filigree on the throne arms and arches.'],
+      'foreverbegan-henna-dots': ['Henna dots', 'Three dots set in a triangle, a classic small mehndi detail.'],
+    },
+  },
   'Auckland: A Chapter of You': {
     intro: 'New Zealand is a chapter of Fatema\'s story: her time studying in Auckland. Books sit beside original illustrations of the city and its harbour, with Husein and Fatema at the heart of the board. The city symbols do not claim particular excursions or a graduation.',
     background: 'Gentle harbour currents cross fern-green, glacier-aqua, and apricot tiles. The other textures draw on notebook rules, volcanic contours, ordinary fern veins, and sail stitching, not culturally significant Maori designs.',
