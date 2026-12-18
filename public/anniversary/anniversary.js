@@ -26,8 +26,8 @@
     },
     cabo: {
       kicker: 'Game three · Photo Cabo',
-      title: 'Happy 4th anniversary, my love',
-      body: 'Win or lose, my favourite part of every day is the seat across from you. Here’s to year five, and every evening after.',
+      title: 'Happy 4th anniversary, My love',
+      body: 'Win or lose, my favourite part of every day is every priceless moment spent with you! Here’s to year five, and every evening after.',
     },
   };
 
@@ -54,7 +54,7 @@
 
   const css = document.createElement('link');
   css.rel = 'stylesheet';
-  css.href = '/anniversary/anniversary.css?v=4';
+  css.href = '/anniversary/anniversary.css?v=5';
   document.head.appendChild(css);
 
   function el(tag, className, text) {
