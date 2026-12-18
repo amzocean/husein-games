@@ -188,14 +188,15 @@ body.anniv-locked { overflow: hidden; }
 .anniv-counter-label { font: 500 0.82rem/1 Inter, system-ui, sans-serif; letter-spacing: 0.22em; text-transform: uppercase; color: #9fb3dd; }
 
 /* Four years, four photos — hung on a string like winter keepsakes. */
-.anniv-string { position: relative; width: min(340px, 92vw); height: 170px; margin: 30px auto 18px; }
-.anniv-string::before {
+.anniv-string { position: relative; width: min(340px, 92vw); height: 290px; margin: 26px auto 14px; }
+.anniv-string::before, .anniv-string::after {
   content: ''; position: absolute; left: -4%; right: -4%; top: 6px; height: 40px;
   border-top: 1px solid rgba(220, 230, 250, 0.5); border-radius: 50% 50% 0 0 / 100% 100% 0 0;
   transform: scaleY(-1); transform-origin: top;
 }
+.anniv-string::after { top: 144px; }
 .anniv-keepsake {
-  position: absolute; top: var(--top, 10px); left: var(--left); width: 24%;
+  position: absolute; top: var(--top, 10px); left: var(--left); width: var(--w, 24%);
   padding: 5px 5px 16px; background: #f8f9fd; border-radius: 3px;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
   transform-origin: 50% -10px; opacity: 0;
@@ -205,7 +206,7 @@ body.anniv-locked { overflow: hidden; }
   content: ''; position: absolute; top: -9px; left: 50%; width: 6px; height: 12px; margin-left: -3px;
   border-radius: 2px; background: var(--anniv-candle);
 }
-.anniv-keepsake img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 2px; background: #cfd8ea; }
+.anniv-keepsake img { display: block; width: 100%; height: auto; border-radius: 2px; background: #cfd8ea; }
 .anniv-keepsake span { position: absolute; left: 0; right: 0; bottom: 2px; font: 600 0.58rem/1.2 Inter, system-ui, sans-serif; color: #4a5a86; letter-spacing: 0.04em; }
 @keyframes annivHang { from { opacity: 0; transform: translateY(-40px) rotate(var(--rot)); } to { opacity: 1; transform: rotate(var(--rot)); } }
 @keyframes annivSwing { from { transform: rotate(var(--rot)); } to { transform: rotate(calc(var(--rot) * -0.6)); } }

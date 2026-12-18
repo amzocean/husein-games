@@ -54,7 +54,7 @@
 
   const css = document.createElement('link');
   css.rel = 'stylesheet';
-  css.href = '/anniversary/anniversary.css?v=3';
+  css.href = '/anniversary/anniversary.css?v=4';
   document.head.appendChild(css);
 
   function el(tag, className, text) {
@@ -349,28 +349,22 @@
     const counter = el('div', 'anniv-counter', '0');
     years.append(counter, el('div', 'anniv-counter-label', 'days of us'));
     const polaroids = el('div', 'anniv-string');
-    const slots = [['1%', '-7deg', '14px'], ['26%', '4deg', '30px'], ['51%', '-3deg', '30px'], ['76%', '6deg', '14px']];
-    const keepsakeImgs = slots.map(([left, rot, top], i) => {
+    // [left, rotation, top, width]: two strings; widths follow each photo's shape so nothing is cropped.
+    const slots = [['2%', '-5deg', '16px', '44%'], ['54%', '4deg', '22px', '44%'], ['12%', '-3deg', '152px', '21%'], ['46%', '5deg', '158px', '44%']];
+    slots.forEach(([left, rot, top, width], i) => {
       const k = el('div', 'anniv-keepsake');
       k.style.setProperty('--left', left);
       k.style.setProperty('--rot', rot);
       k.style.setProperty('--top', top);
+      k.style.setProperty('--w', width);
       k.style.setProperty('--delay', `${0.4 + i * 0.25}s`);
+      const year = ['one', 'two', 'three', 'four'][i];
       const img = el('img');
       img.alt = '';
-      k.append(img, el('span', null, ['Year one', 'Year two', 'Year three', 'Year four'][i]));
+      img.src = `/anniversary/year-${year}.jpg`;
+      k.append(img, el('span', null, `Year ${year}`));
       polaroids.append(k);
-      return img;
     });
-    // Four different photos from our shared album each time.
-    fetch('/photo-cabo/photos/manifest.json').then(r => r.json()).then(manifest => {
-      const files = Object.values(manifest);
-      for (let i = files.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [files[i], files[j]] = [files[j], files[i]];
-      }
-      keepsakeImgs.forEach((img, i) => { if (files[i]) img.src = `/photo-cabo/photos/${files[i]}`; });
-    }).catch(() => {});
     years.append(polaroids);
     years.append(el('p', 'anniv-lede', 'Four years of choosing each other, every single day. You are still my favourite person to come home to.'));
     const toRitual = el('button', 'anniv-btn', 'Our little ritual →');
